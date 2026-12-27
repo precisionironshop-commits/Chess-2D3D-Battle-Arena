@@ -1,0 +1,6 @@
+{
+  "name": "Chess 2D3D: Battle Arena",
+  "description": "Classic 3D wooden chess where every capture erupts into a short, epic 3D battle animation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
