@@ -32,9 +32,7 @@ import kotlin.math.hypot
 @Composable
 fun ChessBoardGlView(
   snapshot: BoardRenderSnapshot,
-  canDragSquare: (Square) -> Boolean,
   onSquareTapped: (Square) -> Unit,
-  onDragMove: (Square, Square) -> Unit,
   onSkipBattle: () -> Unit,
   onBattleImpact: (PieceType, Int) -> Unit,
   onBattleFinished: (ActiveBattle) -> Unit,
@@ -44,9 +42,7 @@ fun ChessBoardGlView(
   val lifecycleOwner = LocalLifecycleOwner.current
   val cdBoard = context.getString(R.string.cd_board_view)
 
-  val latestCanDrag by rememberUpdatedState(canDragSquare)
   val latestOnSquareTapped by rememberUpdatedState(onSquareTapped)
-  val latestOnDragMove by rememberUpdatedState(onDragMove)
   val latestOnSkipBattle by rememberUpdatedState(onSkipBattle)
   val latestOnBattleImpact by rememberUpdatedState(onBattleImpact)
   val latestOnBattleFinished by rememberUpdatedState(onBattleFinished)
@@ -65,8 +61,6 @@ fun ChessBoardGlView(
     var lastX = 0f
     var lastY = 0f
     var draggingOrbit = false
-    var dragFromSquare: Square? = null
-    var dragMovedPiece = false
     var pinchedThisGesture = false
 
     val doubleTapDetector = GestureDetector(
@@ -87,9 +81,6 @@ fun ChessBoardGlView(
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
           pinchedThisGesture = true
           draggingOrbit = true
-          dragFromSquare = null
-          dragMovedPiece = false
-          renderer.clearDraggedPiece()
           return true
         }
 
@@ -116,36 +107,18 @@ fun ChessBoardGlView(
             lastX = event.x
             lastY = event.y
             draggingOrbit = false
-            dragMovedPiece = false
             pinchedThisGesture = false
-            dragFromSquare = if (renderer.snapshot.activeBattle == null) {
-              renderer.screenToBoardSquare(event.x, event.y)?.takeIf { latestCanDrag(it) }
-            } else null
             true
           }
           MotionEvent.ACTION_POINTER_DOWN -> {
             pinchedThisGesture = true
             draggingOrbit = true
-            dragFromSquare = null
-            dragMovedPiece = false
-            renderer.clearDraggedPiece()
             true
           }
           MotionEvent.ACTION_MOVE -> {
             if (event.pointerCount == 1 && !scaleDetector.isInProgress && !pinchedThisGesture) {
               val totalDist = hypot(event.x - downX, event.y - downY)
-              val activeDrag = dragFromSquare
-              if (activeDrag != null) {
-                if (totalDist > touchSlop * 0.9f) {
-                  if (!dragMovedPiece) {
-                    dragMovedPiece = true
-                    latestOnSquareTapped(activeDrag)
-                  }
-                  renderer.screenToBoardPlane(event.x, event.y)?.let { (wx, wz) ->
-                    renderer.setDraggedPiece(activeDrag, wx, wz)
-                  }
-                }
-              } else if (totalDist > touchSlop * 1.4f) {
+              if (draggingOrbit || totalDist > touchSlop * 1.1f) {
                 draggingOrbit = true
                 val dx = event.x - lastX
                 val dy = event.y - lastY
@@ -157,14 +130,7 @@ fun ChessBoardGlView(
             true
           }
           MotionEvent.ACTION_UP -> {
-            val activeDrag = dragFromSquare
-            if (dragMovedPiece && activeDrag != null) {
-              renderer.clearDraggedPiece()
-              val dropSq = renderer.screenToBoardSquare(event.x, event.y)
-              if (dropSq != null && dropSq != activeDrag) {
-                latestOnDragMove(activeDrag, dropSq)
-              }
-            } else if (!draggingOrbit && !pinchedThisGesture) {
+            if (!draggingOrbit && !pinchedThisGesture) {
               if (renderer.snapshot.activeBattle != null) {
                 latestOnSkipBattle()
               } else {
@@ -174,15 +140,11 @@ fun ChessBoardGlView(
                 }
               }
             }
-            dragFromSquare = null
-            dragMovedPiece = false
             pinchedThisGesture = false
+            draggingOrbit = false
             true
           }
           MotionEvent.ACTION_CANCEL -> {
-            renderer.clearDraggedPiece()
-            dragFromSquare = null
-            dragMovedPiece = false
             pinchedThisGesture = false
             draggingOrbit = false
             true

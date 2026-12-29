@@ -73,6 +73,7 @@ import com.example.chess.ChessPuzzles
 import com.example.chess.GameMode
 import com.example.chess.GameStats
 import com.example.chess.GameStatus
+import com.example.chess.MatchReviewSummary
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
 import com.example.chess.PuzzleCategory
@@ -510,7 +511,8 @@ fun SettingsStatsOverlay(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           StatPill("Rating", stats.playerRating.toString(), Modifier.weight(1f))
-          StatPill("W-D-L", "${stats.totalWins}-${stats.drawsAi}-${stats.lossesAi}", Modifier.weight(1.15f))
+          StatPill("Peak", stats.peakRating.toString(), Modifier.weight(1f))
+          StatPill("W-D-L", "${stats.totalWins}-${stats.drawsAi}-${stats.lossesAi}", Modifier.weight(1.2f))
           StatPill("Streak", "${stats.puzzleStreak}/${stats.bestPuzzleStreak}", Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
@@ -708,7 +710,12 @@ fun NewMatchOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Text(text = "Opponent Ladder", style = MaterialTheme.typography.labelLarge, color = ParchmentMuted)
-            Text(text = "Your Rating: ${stats.playerRating}", style = MaterialTheme.typography.labelMedium, color = BrassGold)
+            val ratingText = if (stats.ratedGamesPlayed < 10) {
+              "Rating: ${stats.playerRating} (Prov.)"
+            } else {
+              "Rating: ${stats.playerRating} · Peak ${stats.peakRating}"
+            }
+            Text(text = ratingText, style = MaterialTheme.typography.labelMedium, color = BrassGold)
           }
           Spacer(Modifier.height(8.dp))
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -972,9 +979,12 @@ fun GameOverOverlay(
   status: GameStatus,
   loserTurn: PieceColor,
   playerRating: Int? = null,
+  peakRating: Int? = null,
   ratingDelta: Int? = null,
+  matchReview: MatchReviewSummary? = null,
   turningPoint: TurningPoint? = null,
   onJumpToTurningPoint: (() -> Unit)? = null,
+  canReviewMoves: Boolean = true,
   onPlayAgain: () -> Unit,
   onReviewMoves: () -> Unit,
   onOpenNewMatch: () -> Unit,
@@ -1010,10 +1020,12 @@ fun GameOverOverlay(
       border = BorderStroke(2.dp, if (isWin) BrassGold else WalnutBorder),
       modifier = Modifier
         .fillMaxWidth()
-        .widthIn(max = 360.dp),
+        .widthIn(max = 380.dp),
     ) {
       Column(
-        modifier = Modifier.padding(24.dp),
+        modifier = Modifier
+          .verticalScroll(rememberScrollState())
+          .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
@@ -1032,18 +1044,23 @@ fun GameOverOverlay(
         if (playerRating != null && ratingDelta != null) {
           Spacer(Modifier.height(10.dp))
           val deltaSign = if (ratingDelta >= 0) "+$ratingDelta" else "$ratingDelta"
+          val peakSuffix = if (peakRating != null) " · Peak $peakRating" else ""
           Surface(
             shape = RoundedCornerShape(10.dp),
             color = EspressoBg.copy(alpha = 0.6f),
             border = BorderStroke(1.dp, if (ratingDelta >= 0) Color(0xFF66D87B).copy(alpha = 0.6f) else BattleCrimson.copy(alpha = 0.6f)),
           ) {
             Text(
-              text = "Rating $playerRating ($deltaSign)",
+              text = "Rating $playerRating ($deltaSign)$peakSuffix",
               style = MaterialTheme.typography.labelLarge,
               color = if (ratingDelta >= 0) Color(0xFF66D87B) else Color(0xFFEF6C64),
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
           }
+        }
+        if (matchReview != null) {
+          Spacer(Modifier.height(12.dp))
+          MatchReviewCard(review = matchReview)
         }
         if (turningPoint != null && onJumpToTurningPoint != null) {
           Spacer(Modifier.height(8.dp))
@@ -1085,7 +1102,10 @@ fun GameOverOverlay(
           border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f)),
           shape = RoundedCornerShape(14.dp),
         ) {
-          Text(stringResource(R.string.btn_review_moves), color = BrassGold)
+          Text(
+            if (canReviewMoves) stringResource(R.string.btn_review_moves) else "View Board",
+            color = BrassGold,
+          )
         }
         Spacer(Modifier.height(6.dp))
         TextButton(
@@ -1099,6 +1119,121 @@ fun GameOverOverlay(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun MatchReviewCard(review: MatchReviewSummary) {
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = EspressoBg.copy(alpha = 0.56f),
+    border = BorderStroke(1.dp, WalnutBorder.copy(alpha = 0.8f)),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("gameover_accuracy_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "ACCURACY",
+          style = MaterialTheme.typography.labelSmall,
+          color = ParchmentMuted,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 1.sp,
+        )
+        Text(
+          text = "White vs Black",
+          style = MaterialTheme.typography.labelSmall,
+          color = ParchmentMuted.copy(alpha = 0.78f),
+        )
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        AccuracyMeter("White", review.whiteAccuracy, IvoryText, Modifier.weight(1f))
+        AccuracyMeter("Black", review.blackAccuracy, Color(0xFFD1A473), Modifier.weight(1f))
+      }
+      HorizontalDivider(color = WalnutBorder.copy(alpha = 0.45f))
+      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        QualityCountRow("★ Best", review.whiteBest, review.blackBest, Color(0xFF66D87B))
+        QualityCountRow("?! Inacc.", review.whiteInaccuracies, review.blackInaccuracies, Color(0xFFF3D16B))
+        QualityCountRow("? Mist.", review.whiteMistakes, review.blackMistakes, Color(0xFFEFA854))
+        QualityCountRow("?? Blund.", review.whiteBlunders, review.blackBlunders, Color(0xFFEF6C64))
+      }
+    }
+  }
+}
+
+@Composable
+private fun AccuracyMeter(label: String, accuracy: Float, accent: Color, modifier: Modifier = Modifier) {
+  Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      Text(text = label, style = MaterialTheme.typography.labelSmall, color = ParchmentMuted)
+      Text(
+        text = "%.1f%%".format(accuracy),
+        style = MaterialTheme.typography.titleSmall,
+        color = accent,
+        fontWeight = FontWeight.Bold,
+      )
+    }
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(6.dp)
+        .clip(RoundedCornerShape(3.dp))
+        .background(WalnutElevated),
+    ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth((accuracy / 100f).coerceIn(0f, 1f))
+          .height(6.dp)
+          .clip(RoundedCornerShape(3.dp))
+          .background(accent),
+      )
+    }
+  }
+}
+
+@Composable
+private fun QualityCountRow(label: String, whiteCount: Int, blackCount: Int, color: Color) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = whiteCount.toString(),
+      style = MaterialTheme.typography.labelMedium,
+      color = IvoryText,
+      modifier = Modifier.width(28.dp),
+      textAlign = TextAlign.Start,
+    )
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = color,
+      fontWeight = FontWeight.SemiBold,
+      textAlign = TextAlign.Center,
+    )
+    Text(
+      text = blackCount.toString(),
+      style = MaterialTheme.typography.labelMedium,
+      color = ParchmentMuted,
+      modifier = Modifier.width(28.dp),
+      textAlign = TextAlign.End,
+    )
   }
 }
 

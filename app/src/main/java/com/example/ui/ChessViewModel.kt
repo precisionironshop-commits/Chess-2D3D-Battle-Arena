@@ -151,6 +151,13 @@ data class ChessUiState(
       )
     }
 
+  val matchReview: com.example.chess.MatchReviewSummary?
+    get() = if (moveHistory.isEmpty() || moveEvaluations.size < 2) {
+      null
+    } else {
+      ChessAi.computeMatchReview(moveEvaluations, moveHistory)
+    }
+
   fun toRenderSnapshot(): BoardRenderSnapshot {
     val shown = displayedPosition
     val pieces = mutableListOf<RenderPiece>()
@@ -233,6 +240,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
   private var clockJob: Job? = null
   private var lastTickSecond: Int = -1
   private var battleVariantCounter: Int = 0
+  private var currentHumanTurnElapsedSec: Float = 0f
+  private var lastHumanMoveElapsedSec: Float? = null
 
   private data class UndoEntry(
     val position: ChessPosition,
@@ -263,6 +272,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
           !s.showSettingsStats &&
           !s.showBattleShowcase &&
           !s.showPuzzlesSheet &&
+          !s.showResignConfirm &&
           !s.isGameOver &&
           !s.isReviewing &&
           s.activeBattle == null &&
@@ -273,12 +283,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
           continue
         }
 
+        if (s.mode == GameMode.VS_AI && s.position.turn == s.humanColor) {
+          currentHumanTurnElapsedSec += dt
+        }
+
         if (s.position.turn == PieceColor.WHITE) {
           val next = (s.whiteTimeSec - dt).coerceAtLeast(0f)
           if (next <= 0f) {
+            aiJob?.cancel()
             soundEngine.playVictoryFanfare()
             storage.clearSavedMatch()
-            _uiState.update { it.copy(whiteTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.WHITE) }
+            _uiState.update { it.copy(whiteTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.WHITE, isAiThinking = false) }
           } else {
             val secInt = kotlin.math.ceil(next).toInt()
             if (secInt <= 15 && secInt != lastTickSecond) {
@@ -290,9 +305,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         } else {
           val next = (s.blackTimeSec - dt).coerceAtLeast(0f)
           if (next <= 0f) {
+            aiJob?.cancel()
             soundEngine.playVictoryFanfare()
             storage.clearSavedMatch()
-            _uiState.update { it.copy(blackTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.BLACK) }
+            _uiState.update { it.copy(blackTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.BLACK, isAiThinking = false) }
           } else {
             val secInt = kotlin.math.ceil(next).toInt()
             if (secInt <= 15 && secInt != lastTickSecond) {
@@ -311,6 +327,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     savedMatchCache = saved
     val status = ChessEngine.evaluateStatus(saved.position)
     aiJob?.cancel()
+    currentHumanTurnElapsedSec = 0f
+    lastHumanMoveElapsedSec = null
     history.clear()
     savedUndoCache?.let { history.addAll(it) }
     val restoredReview = savedReviewCache ?: listOf(saved.position)
@@ -355,6 +373,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
   fun exitToMenu() {
     aiJob?.cancel()
     hintJob?.cancel()
+    currentHumanTurnElapsedSec = 0f
     val s = _uiState.value
     val canSave = s.mode != GameMode.PUZZLE && !s.isGameOver && !s.showIntroOverlay
     if (canSave) {
@@ -457,6 +476,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
   ) {
     aiJob?.cancel()
     hintJob?.cancel()
+    currentHumanTurnElapsedSec = 0f
+    lastHumanMoveElapsedSec = null
     history.clear()
     pendingBattleMove = null
     pendingBattleAttacker = null
@@ -740,6 +761,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     selectReviewHalfMove(current + delta)
   }
 
+  fun startReview() {
+    val s = _uiState.value
+    if (s.reviewPositions.size <= 1 || s.activeBattle != null) return
+    val target = s.reviewIndex ?: if (s.reviewPositions.size > 2) 1 else 0
+    selectReviewHalfMove(target)
+  }
+
   fun exitReview() {
     _uiState.update { it.copy(reviewIndex = null) }
   }
@@ -878,6 +906,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     val attacker = state.position.pieceAt(move.from) ?: return
     val defender = move.capturedPiece
     val defenderSq = move.capturedSquare ?: move.to
+
+    if (state.mode == GameMode.VS_AI && state.position.turn == state.humanColor) {
+      lastHumanMoveElapsedSec = currentHumanTurnElapsedSec
+      currentHumanTurnElapsedSec = 0f
+    }
 
     history.addLast(UndoEntry(state.position, state.moveHistory, state.totalHalfMoves, state.reviewPositions))
     hintJob?.cancel()
@@ -1213,19 +1246,20 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         updated = updated.copy(passPlayGames = updated.passPlayGames + 1)
       } else {
         if (isWin && loserTurn != humanColor) {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 1.0)
+          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 1.0, updated.ratedGamesPlayed)
+          val newPeak = maxOf(updated.peakRating, newRating)
           updated = when (difficulty) {
-            AiDifficulty.SQUIRE -> updated.copy(winsSquire = updated.winsSquire + 1, playerRating = newRating)
-            AiDifficulty.KNIGHT -> updated.copy(winsKnight = updated.winsKnight + 1, playerRating = newRating)
-            AiDifficulty.BISHOP -> updated.copy(winsBishop = updated.winsBishop + 1, playerRating = newRating)
-            AiDifficulty.MASTER -> updated.copy(winsMaster = updated.winsMaster + 1, playerRating = newRating)
+            AiDifficulty.SQUIRE -> updated.copy(winsSquire = updated.winsSquire + 1, playerRating = newRating, peakRating = newPeak)
+            AiDifficulty.KNIGHT -> updated.copy(winsKnight = updated.winsKnight + 1, playerRating = newRating, peakRating = newPeak)
+            AiDifficulty.BISHOP -> updated.copy(winsBishop = updated.winsBishop + 1, playerRating = newRating, peakRating = newPeak)
+            AiDifficulty.MASTER -> updated.copy(winsMaster = updated.winsMaster + 1, playerRating = newRating, peakRating = newPeak)
           }
         } else if (isWin) {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.0)
-          updated = updated.copy(lossesAi = updated.lossesAi + 1, playerRating = newRating)
+          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.0, updated.ratedGamesPlayed)
+          updated = updated.copy(lossesAi = updated.lossesAi + 1, playerRating = newRating, peakRating = maxOf(updated.peakRating, newRating))
         } else {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.5)
-          updated = updated.copy(drawsAi = updated.drawsAi + 1, playerRating = newRating)
+          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.5, updated.ratedGamesPlayed)
+          updated = updated.copy(drawsAi = updated.drawsAi + 1, playerRating = newRating, peakRating = maxOf(updated.peakRating, newRating))
         }
       }
     }
@@ -1303,6 +1337,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
     aiJob?.cancel()
     hintJob?.cancel()
+    currentHumanTurnElapsedSec = 0f
     if (history.isEmpty()) return
     var entry = history.removeLast()
     if ((state.mode == GameMode.VS_AI || state.mode == GameMode.PUZZLE) && entry.position.turn != state.humanColor && history.isNotEmpty()) {
@@ -1346,13 +1381,46 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     aiJob?.cancel()
     aiJob = viewModelScope.launch {
       _uiState.update { it.copy(isAiThinking = true) }
-      delay(340L)
+      val isTimed = state.timeControl != TimeControl.UNTIMED
+      val targetDelayMs = if (isTimed) {
+        ChessAi.computeTimedAiDelayMs(lastHumanMoveElapsedSec)
+      } else {
+        340L
+      }
+      val computeStartNs = System.nanoTime()
       val pos = _uiState.value.position
       val chosen = withContext(Dispatchers.Default) {
         ChessAi.chooseMove(pos, _uiState.value.difficulty)
       }
+      val computeElapsedMs = ((System.nanoTime() - computeStartNs) / 1_000_000L).coerceAtLeast(0L)
+      var remainingMs = (targetDelayMs - computeElapsedMs).coerceAtLeast(0L)
+
+      // Count down remaining wait only while the match clock is active (not paused by overlays/review/battle)
+      while (remainingMs > 0L) {
+        val cur = _uiState.value
+        if (cur.isGameOver || cur.mode != GameMode.VS_AI || cur.position.turn == cur.humanColor) {
+          _uiState.update { it.copy(isAiThinking = false) }
+          return@launch
+        }
+        val step = minOf(remainingMs, 100L)
+        delay(step)
+        val after = _uiState.value
+        val activeClock = !after.showIntroOverlay &&
+          !after.showNewMatchSheet &&
+          !after.showSettingsStats &&
+          !after.showBattleShowcase &&
+          !after.showPuzzlesSheet &&
+          !after.showResignConfirm &&
+          !after.isReviewing &&
+          after.activeBattle == null
+        if (!isTimed || activeClock) {
+          remainingMs -= step
+        }
+      }
+
+      val finalState = _uiState.value
       _uiState.update { it.copy(isAiThinking = false) }
-      if (chosen != null) {
+      if (chosen != null && !finalState.isGameOver && finalState.mode == GameMode.VS_AI && finalState.position.turn != finalState.humanColor) {
         executeMove(chosen)
       }
     }

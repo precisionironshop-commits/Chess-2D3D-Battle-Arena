@@ -165,9 +165,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
   ) {
     ChessBoardGlView(
       snapshot = renderSnapshot,
-      canDragSquare = { viewModel.canDragSquare(it) },
       onSquareTapped = { viewModel.onBoardSquareTapped(it) },
-      onDragMove = { from, to -> viewModel.onDragMove(from, to) },
       onSkipBattle = { viewModel.skipActiveBattle() },
       onBattleImpact = { type, variant -> viewModel.onBattleImpact(type, variant) },
       onBattleFinished = { viewModel.onBattleFinished(it) },
@@ -263,6 +261,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
             if (state.moveHistory.isNotEmpty()) {
               MoveHistoryStrip(
                 moves = state.moveHistory,
+                moveQualities = state.matchReview?.moveQualities ?: emptyList(),
                 reviewIndex = state.reviewIndex,
                 canStepBack = (state.reviewIndex ?: state.reviewPositions.lastIndex) > 0,
                 canStepForward = state.isReviewing,
@@ -359,7 +358,11 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
               textAlign = TextAlign.Center,
             )
             Text(
-              text = "${battle.attacker.type.displayName} takes ${battle.defender.type.displayName} · Tap to skip",
+              text = if (battle.isEnPassant) {
+                "En passant · Pawn captures in passing · Tap to skip"
+              } else {
+                "${battle.attacker.type.displayName} takes ${battle.defender.type.displayName} · Tap to skip"
+              },
               style = MaterialTheme.typography.labelMedium,
               color = BrassGold,
             )
@@ -375,8 +378,9 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
     ) {
       IntroOverlay(
         hasSavedMatch = state.hasSavedMatch,
+        playerRating = state.stats.playerRating,
         onResume = { viewModel.resumeSavedMatch() },
-        onPlayAi = { viewModel.startQuickGame(GameMode.VS_AI, PieceColor.WHITE, state.difficulty) },
+        onPlayAi = { viewModel.setShowNewMatchSheet(true) },
         onPassPlay = { viewModel.startQuickGame(GameMode.PASS_AND_PLAY) },
         onOpenPuzzles = { viewModel.setShowPuzzlesSheet(true) },
         onWatchBattles = { viewModel.setShowBattleShowcase(true) },
@@ -421,7 +425,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
 
     if (state.showNewMatchSheet) {
       NewMatchOverlay(
-        currentMode = state.mode,
+        currentMode = if (state.showIntroOverlay) GameMode.VS_AI else state.mode,
         currentColor = state.humanColor,
         currentDifficulty = state.difficulty,
         currentTimeControl = state.timeControl,
@@ -461,14 +465,20 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
         status = state.status,
         loserTurn = state.effectiveLoserTurn,
         playerRating = if (state.mode == GameMode.VS_AI) state.stats.playerRating else null,
+        peakRating = if (state.mode == GameMode.VS_AI) state.stats.peakRating else null,
         ratingDelta = if (state.mode == GameMode.VS_AI) state.lastRatingDelta else null,
+        matchReview = state.matchReview,
         turningPoint = state.biggestTurningPoint,
         onJumpToTurningPoint = {
           hideGameOverForReview = true
           viewModel.jumpToTurningPoint()
         },
+        canReviewMoves = state.reviewPositions.size > 1,
         onPlayAgain = { viewModel.startQuickGame(state.mode, state.humanColor, state.difficulty, state.timeControl) },
-        onReviewMoves = { hideGameOverForReview = true },
+        onReviewMoves = {
+          hideGameOverForReview = true
+          viewModel.startReview()
+        },
         onOpenNewMatch = { viewModel.setShowNewMatchSheet(true) },
       )
     }
@@ -694,6 +704,7 @@ private fun PuzzleBanner(
 @Composable
 private fun MoveHistoryStrip(
   moves: List<MoveRecord>,
+  moveQualities: List<com.example.chess.MoveQuality> = emptyList(),
   reviewIndex: Int?,
   canStepBack: Boolean,
   canStepForward: Boolean,
@@ -760,6 +771,19 @@ private fun MoveHistoryStrip(
       itemsIndexed(moves) { index, rec ->
         val halfIdx = index + 1
         val isActive = halfIdx == activeHalf
+        val quality = moveQualities.getOrNull(index)
+        val badge = when (quality) {
+          com.example.chess.MoveQuality.BLUNDER -> " ??"
+          com.example.chess.MoveQuality.MISTAKE -> " ?"
+          com.example.chess.MoveQuality.INACCURACY -> " ?!"
+          else -> ""
+        }
+        val badgeColor = when (quality) {
+          com.example.chess.MoveQuality.BLUNDER -> Color(0xFFEF6C64)
+          com.example.chess.MoveQuality.MISTAKE -> Color(0xFFEFA854)
+          com.example.chess.MoveQuality.INACCURACY -> Color(0xFFF3D16B)
+          else -> BrassGold
+        }
         val text = if (rec.color == PieceColor.WHITE) "${rec.moveNumber}.${rec.notation}" else rec.notation
         Surface(
           shape = RoundedCornerShape(10.dp),
@@ -769,13 +793,26 @@ private fun MoveHistoryStrip(
             .clickable { onSelectHalfMove(halfIdx) }
             .testTag("move_chip_$halfIdx"),
         ) {
-          Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isActive) BrassGold else ParchmentMuted,
+          Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            maxLines = 1,
-          )
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = text,
+              style = MaterialTheme.typography.labelMedium,
+              color = if (isActive) BrassGold else ParchmentMuted,
+              maxLines = 1,
+            )
+            if (badge.isNotEmpty()) {
+              Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = badgeColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+              )
+            }
+          }
         }
       }
     }
@@ -1208,6 +1245,7 @@ private fun LightingControlsBar(
 @Composable
 private fun IntroOverlay(
   hasSavedMatch: Boolean,
+  playerRating: Int,
   onResume: () -> Unit,
   onPlayAi: () -> Unit,
   onPassPlay: () -> Unit,
@@ -1259,6 +1297,20 @@ private fun IntroOverlay(
         color = IvoryText.copy(alpha = 0.88f),
         textAlign = TextAlign.Center,
       )
+      Spacer(Modifier.height(8.dp))
+      Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = WalnutSurface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.50f)),
+        modifier = Modifier.testTag("intro_rating_pill"),
+      ) {
+        Text(
+          text = "Rating $playerRating",
+          style = MaterialTheme.typography.labelMedium,
+          color = BrassGold,
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+      }
     }
 
     Column(

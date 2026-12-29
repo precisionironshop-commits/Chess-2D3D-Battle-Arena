@@ -27,9 +27,13 @@ data class ActiveBattle(
   val isGiantSlayer: Boolean
     get() = attacker.type == PieceType.PAWN && (defender.type == PieceType.QUEEN || defender.type == PieceType.ROOK)
 
+  val isEnPassant: Boolean
+    get() = attacker.type == PieceType.PAWN && defenderSquare != to
+
   val title: String
     get() = when {
       isGiantSlayer -> "GIANT HAMMER SQUISH!"
+      isEnPassant -> "EN PASSANT!"
       variant % 2 == 1 -> attacker.type.altBattleTitle
       else -> attacker.type.battleTitle
     }

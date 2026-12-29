@@ -167,13 +167,115 @@ object ChessAi {
   }
 
   /**
-   * Computes standard Elo update for a completed AI match.
-   * score: 1.0 = win, 0.5 = draw, 0.0 = loss.
+   * Computes Chess.com-style Elo update with provisional K-factors:
+   * - First 10 rated games: K = 40 (quick placement)
+   * - Games 11–30: K = 24
+   * - Established (30+): K = 16
    */
-  fun computeEloUpdate(currentRating: Int, opponentElo: Int, score: Double, kFactor: Double = 28.0): Int {
+  fun kFactorForGames(ratedGamesPlayed: Int): Double = when {
+    ratedGamesPlayed < 10 -> 40.0
+    ratedGamesPlayed < 30 -> 24.0
+    else -> 16.0
+  }
+
+  fun computeEloUpdate(
+    currentRating: Int,
+    opponentElo: Int,
+    score: Double,
+    ratedGamesPlayed: Int = 15,
+  ): Int {
+    val k = kFactorForGames(ratedGamesPlayed)
     val expected = 1.0 / (1.0 + Math.pow(10.0, (opponentElo - currentRating) / 400.0))
-    val updated = currentRating + kFactor * (score - expected)
-    return updated.toInt().coerceIn(600, 2400)
+    val updated = currentRating + k * (score - expected)
+    return updated.toInt().coerceIn(400, 2600)
+  }
+
+  /**
+   * Computes the AI's think delay (ms) in timed battles from the human's last move time:
+   * - < 10s: randomly 1s less, exact same time, or 1s longer (floored at 0.35s).
+   * - >= 10s: defaults to 10.0s.
+   * - Before the human's first move (playing as Black): 0.85s opening delay.
+   */
+  fun computeTimedAiDelayMs(
+    lastHumanMoveSec: Float?,
+    randomOffsetSec: Int = Random.nextInt(-1, 2),
+  ): Long {
+    if (lastHumanMoveSec == null) return 850L
+    val targetSec = if (lastHumanMoveSec >= 10f) {
+      10f
+    } else {
+      (lastHumanMoveSec + randomOffsetSec.coerceIn(-1, 1).toFloat()).coerceAtLeast(0.35f)
+    }
+    return (targetSec * 1000f).toLong()
+  }
+
+  fun classifyCpLoss(cpLoss: Int): MoveQuality = when {
+    cpLoss <= 15 -> MoveQuality.BEST
+    cpLoss <= 35 -> MoveQuality.EXCELLENT
+    cpLoss <= 80 -> MoveQuality.GOOD
+    cpLoss <= 150 -> MoveQuality.INACCURACY
+    cpLoss <= 280 -> MoveQuality.MISTAKE
+    else -> MoveQuality.BLUNDER
+  }
+
+  private fun accuracyFromAvgCpLoss(avgCpLoss: Double): Float {
+    val raw = 103.1668 * kotlin.math.exp(-0.04354 * avgCpLoss.coerceAtLeast(0.0)) - 3.1669
+    return raw.toFloat().coerceIn(0f, 100f)
+  }
+
+  fun computeMatchReview(moveEvaluations: List<Int>, moveHistory: List<MoveRecord>): MatchReviewSummary {
+    val count = minOf(moveHistory.size, (moveEvaluations.size - 1).coerceAtLeast(0))
+    val qualities = ArrayList<MoveQuality>(count)
+    var wLossSum = 0.0; var wCount = 0
+    var bLossSum = 0.0; var bCount = 0
+    var wBest = 0; var wInacc = 0; var wMist = 0; var wBlund = 0
+    var bBest = 0; var bInacc = 0; var bMist = 0; var bBlund = 0
+
+    for (i in 0 until count) {
+      val prev = moveEvaluations[i].coerceIn(-1200, 1200)
+      val next = moveEvaluations[i + 1].coerceIn(-1200, 1200)
+      val isWhite = moveHistory[i].color == PieceColor.WHITE
+      val loss = (if (isWhite) prev - next else next - prev).coerceAtLeast(0)
+      val q = classifyCpLoss(loss)
+      qualities.add(q)
+      if (isWhite) {
+        wLossSum += loss.coerceAtMost(600)
+        wCount++
+        when (q) {
+          MoveQuality.BEST, MoveQuality.EXCELLENT -> wBest++
+          MoveQuality.INACCURACY -> wInacc++
+          MoveQuality.MISTAKE -> wMist++
+          MoveQuality.BLUNDER -> wBlund++
+          MoveQuality.GOOD -> Unit
+        }
+      } else {
+        bLossSum += loss.coerceAtMost(600)
+        bCount++
+        when (q) {
+          MoveQuality.BEST, MoveQuality.EXCELLENT -> bBest++
+          MoveQuality.INACCURACY -> bInacc++
+          MoveQuality.MISTAKE -> bMist++
+          MoveQuality.BLUNDER -> bBlund++
+          MoveQuality.GOOD -> Unit
+        }
+      }
+    }
+
+    val wAcc = if (wCount > 0) accuracyFromAvgCpLoss(wLossSum / wCount) else 0f
+    val bAcc = if (bCount > 0) accuracyFromAvgCpLoss(bLossSum / bCount) else 0f
+    return MatchReviewSummary(
+      whiteAccuracy = wAcc,
+      blackAccuracy = bAcc,
+      moveQualities = qualities,
+      whiteBest = wBest,
+      whiteInaccuracies = wInacc,
+      whiteMistakes = wMist,
+      whiteBlunders = wBlund,
+      blackBest = bBest,
+      blackInaccuracies = bInacc,
+      blackMistakes = bMist,
+      blackBlunders = bBlund,
+    )
   }
 
   /**

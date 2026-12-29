@@ -41,7 +41,7 @@
     <string name="label_white_turn">White to Move</string>
     <string name="label_black_turn">Black to Move</string>
     <string name="label_showcase_hint">Tap any piece to watch its 3D capture battle on the board.</string>
-    <string name="label_drag_hint">Drag board edges to orbit · Tap to move</string>
+    <string name="label_drag_hint">Drag anywhere to orbit · Tap to move</string>
     <string name="btn_resume_match">Resume Match</string>
     <string name="btn_reset_stats">Reset Stats</string>
     <string name="title_settings_stats">Style &amp; Stats</string>

@@ -119,6 +119,29 @@ data class TurningPoint(
     get() = "%+.1f".format(-swingCp / 100f)
 }
 
+enum class MoveQuality(val symbol: String, val label: String) {
+  BEST("★", "Best"),
+  EXCELLENT("!", "Great"),
+  GOOD("", "Good"),
+  INACCURACY("?!", "Inacc."),
+  MISTAKE("?", "Mist."),
+  BLUNDER("??", "Blund."),
+}
+
+data class MatchReviewSummary(
+  val whiteAccuracy: Float,
+  val blackAccuracy: Float,
+  val moveQualities: List<MoveQuality>,
+  val whiteBest: Int,
+  val whiteInaccuracies: Int,
+  val whiteMistakes: Int,
+  val whiteBlunders: Int,
+  val blackBest: Int,
+  val blackInaccuracies: Int,
+  val blackMistakes: Int,
+  val blackBlunders: Int,
+)
+
 data class GameStats(
   val winsSquire: Int = 0,
   val winsKnight: Int = 0,
@@ -126,13 +149,15 @@ data class GameStats(
   val winsMaster: Int = 0,
   val lossesAi: Int = 0,
   val drawsAi: Int = 0,
-  val playerRating: Int = 1000,
+  val playerRating: Int = 800,
+  val peakRating: Int = 800,
   val puzzleStreak: Int = 0,
   val bestPuzzleStreak: Int = 0,
   val passPlayGames: Int = 0,
   val capturesByPiece: Map<PieceType, Int> = emptyMap(),
 ) {
   val totalWins: Int get() = winsSquire + winsKnight + winsBishop + winsMaster
+  val ratedGamesPlayed: Int get() = totalWins + lossesAi + drawsAi
   val totalCaptures: Int get() = capturesByPiece.values.sum()
 
   fun winsAgainst(diff: AiDifficulty): Int = when (diff) {

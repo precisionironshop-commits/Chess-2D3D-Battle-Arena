@@ -50,6 +50,7 @@ class ChessRenderer(
 
   private var viewWidth = 1
   private var viewHeight = 1
+  private var currentFovYDeg = 42f
 
   private val projMat = FloatArray(16)
   private val viewMat = FloatArray(16)
@@ -183,6 +184,7 @@ class ChessRenderer(
     GLES20.glViewport(0, 0, viewWidth, viewHeight)
     val aspect = viewWidth.toFloat() / viewHeight.toFloat()
     val fovY = if (aspect < 0.7f) 46f else if (aspect < 1.0f) 42f else 38f
+    currentFovYDeg = fovY
     Matrix.perspectiveM(projMat, 0, fovY, aspect, 0.5f, 65f)
   }
 
@@ -398,17 +400,25 @@ class ChessRenderer(
         else -> 1f - smoothStep((bp - 0.80f) / 0.20f)
       }
 
-      val battleDist = if (aspect < 0.7f) 5.05f else 4.25f
-      val bx = midX + perpX * battleDist - dirX * 0.35f
-      val by = 2.05f
-      val bz = midZ + perpZ * battleDist - dirZ * 0.35f
+      // FOV-aware auto-framing so long-range & edge attacks stay completely inside the frame!
+      val tanHalfV = kotlin.math.tan(Math.toRadians((currentFovYDeg * 0.5f).toDouble())).toFloat().coerceAtLeast(0.2f)
+      val tanHalfH = (tanHalfV * aspect).coerceAtLeast(0.18f)
+      val spanHalf = dLen * 0.5f + 2.15f
+      val baseMin = if (aspect < 0.7f) 5.2f else 4.35f
+      val distForWidth = spanHalf / (tanHalfH * 0.80f)
+      val distForHeight = 2.55f / (tanHalfV * 0.74f)
+      val battleDist = maxOf(baseMin, distForWidth, distForHeight).coerceIn(baseMin, 16.5f)
+      val extraZoom = ((battleDist - baseMin) / 10.5f).coerceIn(0f, 1f)
+      val bx = midX + perpX * battleDist - dirX * (0.28f * (1f - extraZoom * 0.6f))
+      val by = lerp(2.2f, 5.5f, extraZoom)
+      val bz = midZ + perpZ * battleDist - dirZ * (0.28f * (1f - extraZoom * 0.6f))
 
       targetX = lerp(targetX, bx, camW)
       targetY = lerp(targetY, by, camW)
       targetZ = lerp(targetZ, bz, camW)
-      lookX = lerp(lookX, midX + dirX * 0.12f, camW)
-      lookY = lerp(lookY, 0.58f, camW)
-      lookZ = lerp(lookZ, midZ + dirZ * 0.12f, camW)
+      lookX = lerp(lookX, midX + dirX * (0.10f * (1f - extraZoom)), camW)
+      lookY = lerp(lookY, lerp(0.54f, 0.42f, extraZoom), camW)
+      lookZ = lerp(lookZ, midZ + dirZ * (0.10f * (1f - extraZoom)), camW)
 
       if (bp in 0.57f..0.77f) {
         val shakeT = 1f - (bp - 0.57f) / 0.20f
@@ -461,7 +471,7 @@ class ChessRenderer(
       camLookX = lookX; camLookY = lookY; camLookZ = lookZ
       camInitialized = true
     } else {
-      val rate = if (battle != null) (dt * 9.5f).coerceIn(0f, 1f) else (dt * 6.5f).coerceIn(0f, 1f)
+      val rate = if (battle != null) (dt * 12.0f).coerceIn(0f, 1f) else (dt * 6.5f).coerceIn(0f, 1f)
       camPosX = lerp(camPosX, targetX, rate)
       camPosY = lerp(camPosY, targetY, rate)
       camPosZ = lerp(camPosZ, targetZ, rate)
@@ -650,10 +660,11 @@ class ChessRenderer(
     Matrix.rotateM(modelMat, 0, 90f, 1f, 0f, 0f)
     Matrix.scaleM(modelMat, 0, shieldAlpha, shieldAlpha, shieldAlpha)
     drawMesh(
-      meshes.bucklerShield,
-      if (defenderColor == PieceColor.WHITE) textures.whiteWoodPiece else textures.mahoganyFrame,
-      0.96f, 0.88f, 0.74f, 20f, 0.25f, shieldAlpha,
+      meshes.bucklerShieldWood,
+      if (defenderColor == PieceColor.WHITE) textures.darkOak else textures.mahoganyFrame,
+      0.92f, 0.78f, 0.62f, 16f, 0.16f, shieldAlpha,
     )
+    drawMesh(meshes.bucklerShieldIron, textures.forgedIron, 0.88f, 0.90f, 0.94f, 48f, 0.78f, shieldAlpha)
   }
 
   private fun battleAccentRgb(theme: BoardTheme): Triple<Float, Float, Float> = when (theme) {
@@ -746,8 +757,9 @@ class ChessRenderer(
       beginPieceTransform(curX, 0.46f, curZ, faceYaw, lean)
       Matrix.translateM(modelMat, 0, 0f, 0f, -0.36f)
       Matrix.rotateM(modelMat, 0, 90f, 1f, 0f, 0f)
-      Matrix.scaleM(modelMat, 0, 1.38f * gearAlpha, 1.38f * gearAlpha, 1.38f * gearAlpha)
-      drawMesh(meshes.bucklerShield, textures.burnishedBrass, acR, acG, acB, 52f, 0.80f, gearAlpha)
+      Matrix.scaleM(modelMat, 0, 1.32f * gearAlpha, 1.32f * gearAlpha, 1.32f * gearAlpha)
+      drawMesh(meshes.bucklerShieldWood, textures.darkOak, 0.96f, 0.80f, 0.62f, 16f, 0.18f, gearAlpha)
+      drawMesh(meshes.bucklerShieldIron, textures.forgedIron, 0.92f, 0.94f, 0.98f, 54f, 0.84f, gearAlpha)
     }
     if (p < 0.94f) {
       val launch = if (p < 0.56f) 0f else ((p - 0.56f) / 0.38f).coerceIn(0f, 1f)
@@ -812,8 +824,8 @@ class ChessRenderer(
     drawWoodenPiece(battle.attacker.type, battle.attacker.color, curX, 0f, curZ, faceYaw, 0f, 1f, 1f, 1f)
     if (gearAlpha > 0.02f) {
       beginPieceTransform(curX + dirX * 0.46f, 0.34f, curZ + dirZ * 0.46f, faceYaw, 0f)
-      Matrix.scaleM(modelMat, 0, 1.25f * gearAlpha, 1.25f * gearAlpha, 1.25f * gearAlpha)
-      drawMesh(meshes.siegeCannonBarrel, textures.brushedSteel, 0.86f, 0.90f, 0.96f, 64f, 0.88f, gearAlpha)
+      Matrix.scaleM(modelMat, 0, 1.18f * gearAlpha, 1.18f * gearAlpha, 1.18f * gearAlpha)
+      drawMesh(meshes.siegeCannonBarrel, textures.forgedIron, 0.86f, 0.88f, 0.92f, 58f, 0.86f, gearAlpha)
     }
     if (p < 0.90f) {
       val hitT = if (p < 0.56f) 0f else ((p - 0.56f) / 0.34f).coerceIn(0f, 1f)
@@ -964,13 +976,13 @@ class ChessRenderer(
       beginPieceTransform(curX, hopY, curZ, faceYaw, tiltFwd)
       Matrix.translateM(modelMat, 0, 0f, 0.83f, 0f)
       Matrix.scaleM(modelMat, 0, gearAlpha, gearAlpha, gearAlpha)
-      drawMesh(meshes.vikingHelmet, textures.brushedSteel, 0.85f, 0.85f, 0.9f, 45f, 0.65f, gearAlpha)
+      drawMesh(meshes.vikingHelmet, textures.forgedIron, 0.86f, 0.88f, 0.92f, 50f, 0.78f, gearAlpha)
       drawMesh(meshes.vikingHorns, textures.whiteWoodPiece, 1.0f, 0.96f, 0.86f, 26f, 0.35f, gearAlpha)
 
       beginPieceTransform(curX, hopY, curZ, faceYaw, tiltFwd)
       Matrix.translateM(modelMat, 0, 0f, 0.48f, 0f)
       Matrix.scaleM(modelMat, 0, gearAlpha, gearAlpha, gearAlpha)
-      drawMesh(meshes.barbarianShoulders, textures.mahoganyFrame, 0.88f, 0.62f, 0.44f, 14f, 0.18f, gearAlpha)
+      drawMesh(meshes.barbarianShoulders, textures.darkOak, 0.86f, 0.62f, 0.44f, 14f, 0.16f, gearAlpha)
 
       val hammerAngle = when {
         p < 0.24f -> lerp(-20f, 68f, smoothStep(p / 0.24f))
@@ -979,15 +991,16 @@ class ChessRenderer(
         p < 0.78f -> -92f + sin((p - 0.58f) * 35f) * 6f * (1f - (p - 0.58f) / 0.20f)
         else -> lerp(-92f, -12f, smoothStep((p - 0.78f) / 0.22f))
       }
-      // Comically huge MEGA-HAMMER if a Pawn squishes a Queen or Rook!
-      val baseSize = if (battle.isGiantSlayer) 1.78f else 1.28f
+      // Heavy forged warhammer — heftier for Giant Slayer without cartoon proportions
+      val baseSize = if (battle.isGiantSlayer) 1.42f else 1.20f
       val hammerScale = baseSize * gearAlpha
       beginPieceTransform(curX, hopY, curZ, faceYaw, tiltFwd)
       Matrix.translateM(modelMat, 0, 0.28f, 0.48f, -0.08f)
       Matrix.rotateM(modelMat, 0, hammerAngle, 1f, 0f, 0f)
       Matrix.scaleM(modelMat, 0, hammerScale, hammerScale, hammerScale)
-      drawMesh(meshes.warhammerWood, textures.mahoganyFrame, 0.96f, 0.82f, 0.68f, 22f, 0.30f, gearAlpha)
-      drawMesh(meshes.warhammerBrass, textures.burnishedBrass, 1.0f, 0.92f, 0.68f, 55f, 0.82f, gearAlpha)
+      drawMesh(meshes.warhammerShaft, textures.darkOak, 0.94f, 0.80f, 0.66f, 18f, 0.18f, gearAlpha)
+      drawMesh(meshes.warhammerHead, textures.forgedIron, 0.90f, 0.92f, 0.96f, 62f, 0.88f, gearAlpha)
+      drawMesh(meshes.warhammerTrim, textures.polishedSteel, 0.94f, 0.96f, 1.0f, 68f, 0.90f, gearAlpha)
     }
 
     if (p < 0.90f) {
@@ -1049,11 +1062,13 @@ class ChessRenderer(
 
       beginPieceTransform(curX, hopY, curZ, faceYaw, rearPitch)
       Matrix.translateM(modelMat, 0, 0.26f, 0.56f, 0.04f)
-      drawMesh(meshes.joustLance, textures.brushedSteel, 0.96f, 0.94f, 0.88f, 60f, 0.82f, gearAlpha)
+      drawMesh(meshes.joustLanceWood, textures.darkOak, 0.96f, 0.82f, 0.68f, 18f, 0.18f, gearAlpha)
+      drawMesh(meshes.joustLanceMetal, textures.polishedSteel, 0.96f, 0.98f, 1.0f, 72f, 0.92f, gearAlpha)
 
       beginPieceTransform(curX, hopY, curZ, faceYaw, rearPitch)
       Matrix.translateM(modelMat, 0, -0.24f, 0.52f, -0.10f)
-      drawMesh(meshes.knightShield, textures.burnishedBrass, 0.96f, 0.78f, 0.38f, 44f, 0.65f, gearAlpha)
+      drawMesh(meshes.knightShieldWood, textures.darkOak, 0.94f, 0.78f, 0.62f, 16f, 0.18f, gearAlpha)
+      drawMesh(meshes.knightShieldIron, textures.forgedIron, 0.90f, 0.92f, 0.96f, 56f, 0.86f, gearAlpha)
     }
 
     if (p < 0.94f) {
@@ -1099,8 +1114,9 @@ class ChessRenderer(
       val cannonZ = curZ + dirZ * 0.46f
       beginPieceTransform(cannonX, 0.30f, cannonZ, faceYaw, if (p in 0.52f..0.66f) -10f else 0f)
       Matrix.scaleM(modelMat, 0, gearAlpha, gearAlpha, gearAlpha)
-      drawMesh(meshes.siegeCannonBarrel, textures.burnishedBrass, 0.92f, 0.74f, 0.38f, 52f, 0.82f, gearAlpha)
-      drawMesh(meshes.siegeCannonCarriage, textures.mahoganyFrame, 0.90f, 0.68f, 0.48f, 18f, 0.24f, gearAlpha)
+      drawMesh(meshes.siegeCannonBarrel, textures.forgedIron, 0.86f, 0.88f, 0.92f, 58f, 0.88f, gearAlpha)
+      drawMesh(meshes.siegeCannonCarriage, textures.darkOak, 0.94f, 0.76f, 0.58f, 16f, 0.18f, gearAlpha)
+      drawMesh(meshes.siegeCannonIron, textures.forgedIron, 0.92f, 0.94f, 0.98f, 54f, 0.85f, gearAlpha)
     }
 
     if (p in 0.50f..0.62f) {
@@ -1224,7 +1240,9 @@ class ChessRenderer(
         Matrix.translateM(modelMat, 0, side * 0.28f, 0.72f, 0f)
         Matrix.rotateM(modelMat, 0, side * 78f, 0f, 0f, 1f)
         Matrix.scaleM(modelMat, 0, gearAlpha, gearAlpha, gearAlpha)
-        drawMesh(meshes.swordBlade, textures.brushedSteel, 0.96f, 0.98f, 1.0f, 70f, 0.92f, gearAlpha)
+        drawMesh(meshes.swordBlade, textures.polishedSteel, 0.96f, 0.98f, 1.0f, 80f, 0.94f, gearAlpha)
+        drawMesh(meshes.swordGrip, textures.darkOak, 0.92f, 0.74f, 0.56f, 14f, 0.16f, gearAlpha)
+        drawMesh(meshes.swordGuard, textures.forgedIron, 0.90f, 0.92f, 0.96f, 60f, 0.88f, gearAlpha)
       }
       if (p in 0.38f..0.74f) {
         val arcAlpha = sin(((p - 0.38f) / 0.36f) * PI.toFloat()) * 0.9f
@@ -1289,7 +1307,9 @@ class ChessRenderer(
       Matrix.translateM(modelMat, 0, 0.25f, 0.75f, -0.05f)
       Matrix.rotateM(modelMat, 0, bladeAngle, 1f, 0f, 0f)
       Matrix.scaleM(modelMat, 0, gearAlpha, gearAlpha, gearAlpha)
-      drawMesh(meshes.royalSwordBlade, textures.burnishedBrass, 1.0f, 0.90f, 0.46f, 70f, 0.95f, gearAlpha)
+      drawMesh(meshes.royalSwordBlade, textures.polishedSteel, 0.98f, 0.99f, 1.0f, 84f, 0.96f, gearAlpha)
+      drawMesh(meshes.royalSwordGrip, textures.darkOak, 0.92f, 0.74f, 0.56f, 14f, 0.16f, gearAlpha)
+      drawMesh(meshes.royalSwordGuard, textures.burnishedBrass, 1.0f, 0.90f, 0.52f, 72f, 0.92f, gearAlpha)
     }
 
     if (p < 0.85f) {

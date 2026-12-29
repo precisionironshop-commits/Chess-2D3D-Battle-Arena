@@ -28,6 +28,9 @@ class WoodTextures {
   var blackWoodPiece: Int = 0; private set
   var tabletopFelt: Int = 0; private set
   var brushedSteel: Int = 0; private set
+  var polishedSteel: Int = 0; private set
+  var forgedIron: Int = 0; private set
+  var darkOak: Int = 0; private set
   var burnishedBrass: Int = 0; private set
 
   // Coordinate strips & persistent battle decal textures
@@ -40,6 +43,9 @@ class WoodTextures {
 
   init {
     brushedSteel = uploadMetalBitmap(128, 178, 186, 198, 224, 232, 240)
+    polishedSteel = uploadMetalBitmap(128, 168, 178, 192, 238, 244, 250)
+    forgedIron = uploadCastIronBitmap(128, 52, 56, 62, 108, 114, 122)
+    darkOak = uploadWoodBitmap(128, 92, 58, 34, 48, 29, 16, 15f, 3.2f, false)
     scorchDecalTex = uploadScorchDecal(128)
     crackDecalTex = uploadCrackDecal(128)
     applyTheme(BoardTheme.CLASSIC, TabletopArena.TAVERN)
@@ -239,6 +245,31 @@ class WoodTextures {
         val r = (r0 + (r1 - r0) * sheen).toInt().coerceIn(0, 255)
         val g = (g0 + (g1 - g0) * sheen).toInt().coerceIn(0, 255)
         val b = (b0 + (b1 - b0) * sheen).toInt().coerceIn(0, 255)
+        pixels[y * size + x] = Color.rgb(r, g, b)
+      }
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    return uploadTexture(bmp, clamp = false)
+  }
+
+  private fun uploadCastIronBitmap(
+    size: Int,
+    r0: Int, g0: Int, b0: Int,
+    r1: Int, g1: Int, b1: Int,
+  ): Int {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    var seed = 5281
+    for (y in 0 until size) {
+      for (x in 0 until size) {
+        seed = (seed * 1103515245 + 12345) and 0x7fffffff
+        val pit = ((seed shr 16) and 0xFF) / 255f
+        val macro = 0.5f + 0.5f * sin(x * 0.24f + cos(y * 0.21f) * 1.6f)
+        val speck = if (pit < 0.14f) 0.12f else pit * 0.52f
+        val t = (macro * 0.42f + speck).coerceIn(0f, 1f)
+        val r = (r0 + (r1 - r0) * t).toInt().coerceIn(0, 255)
+        val g = (g0 + (g1 - g0) * t).toInt().coerceIn(0, 255)
+        val b = (b0 + (b1 - b0) * t).toInt().coerceIn(0, 255)
         pixels[y * size + x] = Color.rgb(r, g, b)
       }
     }
