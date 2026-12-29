@@ -39,14 +39,10 @@ class ChessRenderer(
   @Volatile
   private var userZoomScale: Float = 1.0f
 
-  @Volatile
-  private var draggedSquare: Square? = null
-
-  @Volatile
-  private var dragWorldX: Float = 0f
-
-  @Volatile
-  private var dragWorldZ: Float = 0f
+  private var cachedWhiteCapSource: List<com.example.chess.ChessPiece> = emptyList()
+  private var cachedWhiteCapSorted: List<com.example.chess.ChessPiece> = emptyList()
+  private var cachedBlackCapSource: List<com.example.chess.ChessPiece> = emptyList()
+  private var cachedBlackCapSorted: List<com.example.chess.ChessPiece> = emptyList()
 
   private var viewWidth = 1
   private var viewHeight = 1
@@ -108,16 +104,6 @@ class ChessRenderer(
     userYawDelta = 0f
     userPitchDelta = 0f
     userZoomScale = 1.0f
-  }
-
-  fun setDraggedPiece(sq: Square, wx: Float, wz: Float) {
-    draggedSquare = sq
-    dragWorldX = wx.coerceIn(-4.2f, 4.2f)
-    dragWorldZ = wz.coerceIn(-4.2f, 4.2f)
-  }
-
-  fun clearDraggedPiece() {
-    draggedSquare = null
   }
 
   /**
@@ -292,12 +278,7 @@ class ChessRenderer(
       var wz = worldZ(piece.square)
       var wy = 0f
 
-      val activeDragSq = if (battle == null) draggedSquare else null
-      if (activeDragSq == piece.square) {
-        wx = dragWorldX
-        wz = dragWorldZ
-        wy = 0.56f
-      } else if (slide != null && slideT < 1f) {
+      if (slide != null && slideT < 1f) {
         val eased = smoothStep(slideT)
         if (piece.id == slide.pieceId) {
           wx = lerp(worldX(slide.from), worldX(slide.to), eased)
@@ -504,8 +485,8 @@ class ChessRenderer(
     drawTranslated(meshes.brassInlayV, -4.03f, 0f, 0f, textures.burnishedBrass, 1f, 0.96f, 0.90f, 48f, 0.65f)
     drawTranslated(meshes.brassInlayV, 4.03f, 0f, 0f, textures.burnishedBrass, 1f, 0.96f, 0.90f, 48f, 0.65f)
 
-    for (sx in listOf(-4.29f, 4.29f)) {
-      for (sz in listOf(-4.29f, 4.29f)) {
+    for (sx in CORNER_OFFSETS) {
+      for (sz in CORNER_OFFSETS) {
         drawTranslated(meshes.brassCornerStud, sx, 0f, sz, textures.burnishedBrass, 1f, 0.95f, 0.88f, 52f, 0.75f)
       }
     }
@@ -558,15 +539,24 @@ class ChessRenderer(
     // Left tray & Right tray flanking the wooden board on the felt table
     val leftX = -5.68f
     val rightX = 5.68f
-    for (tx in listOf(leftX, rightX)) {
-      drawTranslated(meshes.capturedTrayBase, tx, 0f, 0f, textures.mahoganyFrame, 0.78f, 0.72f, 0.68f, 22f, 0.22f)
-      drawTranslated(meshes.capturedTrayTrim, tx, 0f, 0f, textures.burnishedBrass, 1f, 0.94f, 0.86f, 48f, 0.68f)
+    drawTranslated(meshes.capturedTrayBase, leftX, 0f, 0f, textures.mahoganyFrame, 0.78f, 0.72f, 0.68f, 22f, 0.22f)
+    drawTranslated(meshes.capturedTrayTrim, leftX, 0f, 0f, textures.burnishedBrass, 1f, 0.94f, 0.86f, 48f, 0.68f)
+    drawTranslated(meshes.capturedTrayBase, rightX, 0f, 0f, textures.mahoganyFrame, 0.78f, 0.72f, 0.68f, 22f, 0.22f)
+    drawTranslated(meshes.capturedTrayTrim, rightX, 0f, 0f, textures.burnishedBrass, 1f, 0.94f, 0.86f, 48f, 0.68f)
+
+    if (snap.whiteCaptured !== cachedWhiteCapSource) {
+      cachedWhiteCapSource = snap.whiteCaptured
+      cachedWhiteCapSorted = if (snap.whiteCaptured.size <= 1) snap.whiteCaptured else snap.whiteCaptured.sortedByDescending { it.type.value }
+    }
+    if (snap.blackCaptured !== cachedBlackCapSource) {
+      cachedBlackCapSource = snap.blackCaptured
+      cachedBlackCapSorted = if (snap.blackCaptured.size <= 1) snap.blackCaptured else snap.blackCaptured.sortedByDescending { it.type.value }
     }
 
-    val leftPieces = if (snap.boardFlipped) snap.blackCaptured else snap.whiteCaptured
-    val rightPieces = if (snap.boardFlipped) snap.whiteCaptured else snap.blackCaptured
-    drawTrayPieces(leftPieces.sortedByDescending { it.type.value }, leftX, if (snap.boardFlipped) 180f else 0f)
-    drawTrayPieces(rightPieces.sortedByDescending { it.type.value }, rightX, if (snap.boardFlipped) 0f else 180f)
+    val leftPieces = if (snap.boardFlipped) cachedBlackCapSorted else cachedWhiteCapSorted
+    val rightPieces = if (snap.boardFlipped) cachedWhiteCapSorted else cachedBlackCapSorted
+    drawTrayPieces(leftPieces, leftX, if (snap.boardFlipped) 180f else 0f)
+    drawTrayPieces(rightPieces, rightX, if (snap.boardFlipped) 0f else 180f)
   }
 
   private fun drawTrayPieces(pieces: List<com.example.chess.ChessPiece>, trayCenterX: Float, yawDeg: Float) {
@@ -852,7 +842,7 @@ class ChessRenderer(
     if (p in 0.40f..0.76f) {
       val bt = (p - 0.40f) / 0.36f
       val alpha = sin(bt * PI.toFloat()) * 0.85f
-      for (h in listOf(0.18f, 0.68f, 1.25f, 1.85f, 2.55f)) {
+      for (h in SUNBURST_HEIGHTS) {
         drawGlowSphere(dx, h, dz, 0.36f - bt * 0.08f, acR, acG, acB, alpha * 0.72f)
       }
       drawShockRing(dx, dz, 0.35f + bt * 2.6f, acR, acG, acB, alpha)
@@ -882,7 +872,7 @@ class ChessRenderer(
     drawWoodenPiece(battle.attacker.type, battle.attacker.color, curX, sin(dashT * PI.toFloat()) * 0.42f, curZ, faceYaw + spinDeg, 0f, 1f, 1f, 1f)
     if (p in 0.36f..0.78f) {
       val arcA = sin(((p - 0.36f) / 0.42f) * PI.toFloat()) * 0.92f
-      for (h in listOf(0.45f, 0.88f)) {
+      for (h in CRESCENT_HEIGHTS) {
         Matrix.setIdentityM(modelMat, 0)
         Matrix.translateM(modelMat, 0, dx, h, dz)
         Matrix.rotateM(modelMat, 0, spinDeg + h * 180f, 0f, 1f, 0f)
@@ -1235,7 +1225,7 @@ class ChessRenderer(
     drawWoodenPiece(battle.attacker.type, battle.attacker.color, curX, leapY, curZ, faceYaw + spinDeg, 0f, 1f, 1f, 1f)
 
     if (gearAlpha > 0.02f) {
-      for (side in listOf(-1f, 1f)) {
+      for (side in BLADE_SIDES) {
         beginPieceTransform(curX, leapY, curZ, faceYaw + spinDeg, 0f)
         Matrix.translateM(modelMat, 0, side * 0.28f, 0.72f, 0f)
         Matrix.rotateM(modelMat, 0, side * 78f, 0f, 0f, 1f)
@@ -1540,4 +1530,11 @@ class ChessRenderer(
   private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
   private fun smoothStep(t: Float): Float = t * t * (3f - 2f * t)
   private fun fastIn(t: Float): Float = t * t
+
+  companion object {
+    private val CORNER_OFFSETS = floatArrayOf(-4.29f, 4.29f)
+    private val SUNBURST_HEIGHTS = floatArrayOf(0.18f, 0.68f, 1.25f, 1.85f, 2.55f)
+    private val CRESCENT_HEIGHTS = floatArrayOf(0.45f, 0.88f)
+    private val BLADE_SIDES = floatArrayOf(-1f, 1f)
+  }
 }

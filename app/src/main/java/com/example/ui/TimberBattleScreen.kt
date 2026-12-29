@@ -41,8 +41,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.AcUnit
-import androidx.compose.material.icons.rounded.BrightnessLow
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Flag
@@ -50,14 +48,11 @@ import androidx.compose.material.icons.rounded.FlipCameraAndroid
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,8 +60,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,7 +109,6 @@ import kotlin.math.ceil
 fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val haptics = LocalHapticFeedback.current
-  var showWarmthSlider by remember { mutableStateOf(false) }
   var hideGameOverForReview by remember { mutableStateOf(false) }
 
   LaunchedEffect(state.impactHapticTick) {
@@ -157,6 +149,8 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
     state.brightness,
     state.lightWarmth,
   ) { state.toRenderSnapshot() }
+  val matchReview = remember(state.moveEvaluations, state.moveHistory) { state.matchReview }
+  val isShowing2DBoard = state.topDownLocked && state.activeBattle == null && !state.showIntroOverlay
 
   Box(
     modifier = Modifier
@@ -169,20 +163,29 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
       onSkipBattle = { viewModel.skipActiveBattle() },
       onBattleImpact = { type, variant -> viewModel.onBattleImpact(type, variant) },
       onBattleFinished = { viewModel.onBattleFinished(it) },
+      isHiddenIn2D = isShowing2DBoard,
       modifier = Modifier.fillMaxSize(),
     )
 
     // Smooth snap transition between 3D orbit and locked 2D top-down
     AnimatedVisibility(
-      visible = state.topDownLocked && state.activeBattle == null && !state.showIntroOverlay,
+      visible = isShowing2DBoard,
       enter = fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.93f),
       exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.93f),
     ) {
+      val shownHistory = remember(state.moveHistory, state.reviewIndex) {
+        val count = state.reviewIndex ?: state.moveHistory.size
+        state.moveHistory.take(count.coerceIn(0, state.moveHistory.size))
+      }
+      val openingNames = remember(shownHistory, state.mode) {
+        if (state.mode == GameMode.PUZZLE) null else com.example.chess.OpeningBook.identify(shownHistory)
+      }
       TopDown2DBoard(
         snapshot = renderSnapshot,
         canDragSquare = { viewModel.canDragSquare(it) },
         onSquareTapped = { viewModel.onBoardSquareTapped(it) },
         onDragMove = { from, to -> viewModel.onDragMove(from, to) },
+        openingNames = openingNames,
         modifier = Modifier.fillMaxSize(),
       )
     }
@@ -261,7 +264,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
             if (state.moveHistory.isNotEmpty()) {
               MoveHistoryStrip(
                 moves = state.moveHistory,
-                moveQualities = state.matchReview?.moveQualities ?: emptyList(),
+                moveQualities = matchReview?.moveQualities ?: emptyList(),
                 reviewIndex = state.reviewIndex,
                 canStepBack = (state.reviewIndex ?: state.reviewPositions.lastIndex) > 0,
                 canStepForward = state.isReviewing,
@@ -294,14 +297,8 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
               )
             }
 
-            LightingControlsBar(
-              brightness = state.brightness,
-              lightWarmth = state.lightWarmth,
-              showWarmthSlider = showWarmthSlider,
+            ViewToggleRow(
               topDownLocked = state.topDownLocked,
-              onBrightnessChange = { viewModel.setBrightness(it) },
-              onWarmthChange = { viewModel.setLightWarmth(it) },
-              onToggleWarmthSlider = { showWarmthSlider = !showWarmthSlider },
               onToggleTopDownLock = { viewModel.toggleTopDownLock() },
               onFlipBoard = { viewModel.toggleFlipBoard() },
             )
@@ -410,12 +407,16 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
         theme = state.boardTheme,
         arena = state.arena,
         speed = state.battleSpeed,
+        brightness = state.brightness,
+        lightWarmth = state.lightWarmth,
         hapticsEnabled = state.hapticsEnabled,
         autoFlipPassPlay = state.autoFlipPassPlay,
         stats = state.stats,
         onSelectTheme = { viewModel.setBoardTheme(it) },
         onSelectArena = { viewModel.setArena(it) },
         onSelectSpeed = { viewModel.setBattleSpeed(it) },
+        onBrightnessChange = { viewModel.setBrightness(it) },
+        onWarmthChange = { viewModel.setLightWarmth(it) },
         onToggleHaptics = { viewModel.toggleHaptics() },
         onToggleAutoFlipPassPlay = { viewModel.toggleAutoFlipPassPlay() },
         onResetStats = { viewModel.resetStats() },
@@ -467,7 +468,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
         playerRating = if (state.mode == GameMode.VS_AI) state.stats.playerRating else null,
         peakRating = if (state.mode == GameMode.VS_AI) state.stats.peakRating else null,
         ratingDelta = if (state.mode == GameMode.VS_AI) state.lastRatingDelta else null,
-        matchReview = state.matchReview,
+        matchReview = matchReview,
         turningPoint = state.biggestTurningPoint,
         onJumpToTurningPoint = {
           hideGameOverForReview = true
@@ -1087,156 +1088,63 @@ private fun BottomActionBar(
 }
 
 @Composable
-private fun LightingControlsBar(
-  brightness: Float,
-  lightWarmth: Float,
-  showWarmthSlider: Boolean,
+private fun ViewToggleRow(
   topDownLocked: Boolean,
-  onBrightnessChange: (Float) -> Unit,
-  onWarmthChange: (Float) -> Unit,
-  onToggleWarmthSlider: () -> Unit,
   onToggleTopDownLock: () -> Unit,
   onFlipBoard: () -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    AnimatedVisibility(visible = showWarmthSlider) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+  ) {
+    if (topDownLocked) {
       Surface(
+        onClick = onFlipBoard,
         shape = RoundedCornerShape(14.dp),
         color = WalnutSurface.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, WalnutBorder.copy(alpha = 0.72f)),
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .padding(horizontal = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(Icons.Rounded.AcUnit, contentDescription = "Cool light", tint = Color(0xFF90C8FF), modifier = Modifier.size(18.dp))
-          Slider(
-            value = lightWarmth,
-            onValueChange = onWarmthChange,
-            valueRange = -1f..1f,
-            colors = SliderDefaults.colors(
-              thumbColor = BrassGold,
-              activeTrackColor = Color(0xFFFFB854),
-              inactiveTrackColor = Color(0xFF6DA6E6),
-            ),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("warmth_slider"),
-          )
-          Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Warm light", tint = Color(0xFFFFA84B), modifier = Modifier.size(18.dp))
-        }
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = WalnutSurface.copy(alpha = 0.80f),
-        border = BorderStroke(1.dp, WalnutBorder.copy(alpha = 0.72f)),
-        modifier = Modifier.weight(1f),
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .padding(horizontal = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Icon(Icons.Rounded.BrightnessLow, contentDescription = null, tint = ParchmentMuted, modifier = Modifier.size(17.dp))
-          Slider(
-            value = brightness,
-            onValueChange = onBrightnessChange,
-            valueRange = 0.55f..1.85f,
-            colors = SliderDefaults.colors(
-              thumbColor = BrassGold,
-              activeTrackColor = BrassGold,
-              inactiveTrackColor = WalnutBorder,
-            ),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("brightness_slider"),
-          )
-          Icon(Icons.Rounded.WbSunny, contentDescription = stringResource(R.string.cd_brightness_slider), tint = BrassGold, modifier = Modifier.size(17.dp))
-        }
-      }
-
-      Surface(
-        onClick = onToggleWarmthSlider,
-        shape = RoundedCornerShape(14.dp),
-        color = if (showWarmthSlider) WalnutElevated else WalnutSurface.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, if (showWarmthSlider) BrassGold else WalnutBorder),
+        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
         modifier = Modifier
           .size(48.dp)
-          .testTag("warmth_toggle_button"),
+          .testTag("rotate_180_button"),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
-            Icons.Rounded.Thermostat,
-            contentDescription = stringResource(R.string.cd_warmth_toggle),
-            tint = if (showWarmthSlider) BrassGold else Color(0xFFFFB854),
+            Icons.Rounded.FlipCameraAndroid,
+            contentDescription = stringResource(R.string.cd_rotate_180),
+            tint = BrassGold,
             modifier = Modifier.size(20.dp),
           )
         }
       }
+    }
 
-      if (topDownLocked) {
-        Surface(
-          onClick = onFlipBoard,
-          shape = RoundedCornerShape(14.dp),
-          color = WalnutSurface.copy(alpha = 0.86f),
-          border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.65f)),
-          modifier = Modifier
-            .size(48.dp)
-            .testTag("rotate_180_button"),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              Icons.Rounded.FlipCameraAndroid,
-              contentDescription = stringResource(R.string.cd_rotate_180),
-              tint = BrassGold,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
-      }
-
-      Surface(
-        onClick = onToggleTopDownLock,
-        shape = RoundedCornerShape(14.dp),
-        color = if (topDownLocked) BrassGold else WalnutSurface.copy(alpha = 0.86f),
-        border = BorderStroke(1.2.dp, if (topDownLocked) BrassGold else WalnutBorder),
-        modifier = Modifier
-          .height(48.dp)
-          .testTag("top_down_lock_button"),
+    Surface(
+      onClick = onToggleTopDownLock,
+      shape = RoundedCornerShape(14.dp),
+      color = if (topDownLocked) BrassGold else WalnutSurface.copy(alpha = 0.86f),
+      border = BorderStroke(1.2.dp, if (topDownLocked) BrassGold else WalnutBorder),
+      modifier = Modifier
+        .height(48.dp)
+        .testTag("top_down_lock_button"),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Icon(
-            imageVector = if (topDownLocked) Icons.Rounded.Lock else Icons.Rounded.GridView,
-            contentDescription = stringResource(if (topDownLocked) R.string.cd_top_down_unlock else R.string.cd_top_down_lock),
-            tint = if (topDownLocked) EspressoBg else BrassGold,
-            modifier = Modifier.size(17.dp),
-          )
-          Text(
-            text = if (topDownLocked) "2D" else "Top",
-            style = MaterialTheme.typography.labelLarge,
-            color = if (topDownLocked) EspressoBg else IvoryText,
-            maxLines = 1,
-          )
-        }
+        Icon(
+          imageVector = if (topDownLocked) Icons.Rounded.Lock else Icons.Rounded.GridView,
+          contentDescription = stringResource(if (topDownLocked) R.string.cd_top_down_unlock else R.string.cd_top_down_lock),
+          tint = if (topDownLocked) EspressoBg else BrassGold,
+          modifier = Modifier.size(17.dp),
+        )
+        Text(
+          text = if (topDownLocked) "2D" else "Top",
+          style = MaterialTheme.typography.labelLarge,
+          color = if (topDownLocked) EspressoBg else IvoryText,
+          maxLines = 1,
+        )
       }
     }
   }

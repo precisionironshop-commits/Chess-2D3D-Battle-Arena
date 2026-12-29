@@ -1425,4 +1425,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
   }
+
+  override fun onCleared() {
+    super.onCleared()
+    soundEngine.release()
+  }
 }

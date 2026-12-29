@@ -24,14 +24,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BrightnessLow
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -43,6 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -273,12 +278,16 @@ fun SettingsStatsOverlay(
   theme: BoardTheme,
   arena: TabletopArena,
   speed: BattleSpeed,
+  brightness: Float,
+  lightWarmth: Float,
   hapticsEnabled: Boolean,
   autoFlipPassPlay: Boolean,
   stats: GameStats,
   onSelectTheme: (BoardTheme) -> Unit,
   onSelectArena: (TabletopArena) -> Unit,
   onSelectSpeed: (BattleSpeed) -> Unit,
+  onBrightnessChange: (Float) -> Unit,
+  onWarmthChange: (Float) -> Unit,
   onToggleHaptics: () -> Unit,
   onToggleAutoFlipPassPlay: () -> Unit,
   onResetStats: () -> Unit,
@@ -411,6 +420,72 @@ fun SettingsStatsOverlay(
                   maxLines = 1,
                 )
               }
+            }
+          }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+          text = "Lighting",
+          style = MaterialTheme.typography.labelLarge,
+          color = ParchmentMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = EspressoBg.copy(alpha = 0.45f),
+          border = BorderStroke(1.dp, WalnutBorder.copy(alpha = 0.65f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Rounded.BrightnessLow, contentDescription = null, tint = ParchmentMuted, modifier = Modifier.size(18.dp))
+              Slider(
+                value = brightness,
+                onValueChange = onBrightnessChange,
+                valueRange = 0.55f..1.85f,
+                colors = SliderDefaults.colors(
+                  thumbColor = BrassGold,
+                  activeTrackColor = BrassGold,
+                  inactiveTrackColor = WalnutBorder,
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("brightness_slider"),
+              )
+              Icon(Icons.Rounded.WbSunny, contentDescription = stringResource(R.string.cd_brightness_slider), tint = BrassGold, modifier = Modifier.size(18.dp))
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Rounded.AcUnit, contentDescription = "Cool light", tint = Color(0xFF90C8FF), modifier = Modifier.size(18.dp))
+              Slider(
+                value = lightWarmth,
+                onValueChange = onWarmthChange,
+                valueRange = -1f..1f,
+                colors = SliderDefaults.colors(
+                  thumbColor = BrassGold,
+                  activeTrackColor = Color(0xFFFFB854),
+                  inactiveTrackColor = Color(0xFF6DA6E6),
+                ),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("warmth_slider"),
+              )
+              Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Warm light", tint = Color(0xFFFFA84B), modifier = Modifier.size(18.dp))
             }
           }
         }

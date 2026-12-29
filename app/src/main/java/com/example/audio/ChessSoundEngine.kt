@@ -7,6 +7,7 @@ import com.example.chess.PieceType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
@@ -37,14 +38,8 @@ class ChessSoundEngine {
     }
   }
 
-  fun playWoodSlide() {
-    if (!enabled) return
-    playPcm(0.085f) { t ->
-      val env = sin((t / 0.085f) * PI.toFloat())
-      val scrape = (Random.nextFloat() * 2f - 1f) * 0.28f +
-        sin(2f * PI.toFloat() * (165f + t * 190f) * t) * 0.22f
-      scrape * env * 0.34f
-    }
+  fun release() {
+    scope.cancel()
   }
 
   private data class TapSpec(

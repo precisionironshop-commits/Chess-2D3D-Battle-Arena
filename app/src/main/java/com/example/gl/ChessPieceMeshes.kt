@@ -162,10 +162,6 @@ class ChessPieceMeshes {
     addBox(0f, 0f, 0f, 0.09f, 0.24f, 0.06f, 1f)
   }.build()
 
-  val unitDisc: GlMesh = MeshBuilder().apply {
-    addCylinder(0f, 0f, 0f, 1f, 1f, 0.16f, 22)
-  }.build()
-
   private fun buildPawn(): GlMesh = MeshBuilder().apply {
     addLathe(
       listOf(

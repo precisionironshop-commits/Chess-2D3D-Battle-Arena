@@ -36,6 +36,7 @@ fun ChessBoardGlView(
   onSkipBattle: () -> Unit,
   onBattleImpact: (PieceType, Int) -> Unit,
   onBattleFinished: (ActiveBattle) -> Unit,
+  isHiddenIn2D: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -161,6 +162,17 @@ fun ChessBoardGlView(
 
   LaunchedEffect(snapshot.cameraPreset) {
     renderer.resetOrbit()
+  }
+
+  LaunchedEffect(isHiddenIn2D, glView) {
+    glView.renderMode = if (isHiddenIn2D) {
+      GLSurfaceView.RENDERMODE_WHEN_DIRTY
+    } else {
+      GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    }
+    if (!isHiddenIn2D) {
+      glView.requestRender()
+    }
   }
 
   DisposableEffect(lifecycleOwner, glView) {

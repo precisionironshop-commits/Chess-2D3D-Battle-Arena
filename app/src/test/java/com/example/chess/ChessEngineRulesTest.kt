@@ -133,4 +133,35 @@ class ChessEngineRulesTest {
     // Human playing Black before moving yet gets brief opening delay
     assertEquals(850L, ChessAi.computeTimedAiDelayMs(null))
   }
+
+  @Test
+  fun openingBookIdentifiesBothSidesAndClearsAfterFiveMoves() {
+    fun history(vararg sans: String): List<MoveRecord> =
+      sans.mapIndexed { idx, san ->
+        MoveRecord(
+          moveNumber = (idx / 2) + 1,
+          color = if (idx % 2 == 0) PieceColor.WHITE else PieceColor.BLACK,
+          notation = san,
+        )
+      }
+
+    assertNull(OpeningBook.identify(emptyList()))
+
+    val oneMove = OpeningBook.identify(history("e4"))
+    assertEquals("King's Pawn Opening", oneMove?.white)
+    assertNull(oneMove?.black)
+
+    val sicilian = OpeningBook.identify(history("e4", "c5", "Nf3", "d6"))
+    assertEquals("Open Sicilian", sicilian?.white)
+    assertEquals("Sicilian (d6 Setup)", sicilian?.black)
+
+    val qgd = OpeningBook.identify(history("d4", "d5", "c4", "e6"))
+    assertEquals("Queen's Gambit", qgd?.white)
+    assertEquals("Queen's Gambit Declined", qgd?.black)
+
+    // Still shown at exactly 10 half-moves (end of move 5)
+    assertNotNull(OpeningBook.identify(history("e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "d6")))
+    // Clears automatically once move 6 begins (11 half-moves)
+    assertNull(OpeningBook.identify(history("e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d3", "d6", "O-O")))
+  }
 }

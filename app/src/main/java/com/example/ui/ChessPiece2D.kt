@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -340,6 +341,7 @@ fun TopDown2DBoard(
   canDragSquare: (Square) -> Boolean,
   onSquareTapped: (Square) -> Unit,
   onDragMove: (Square, Square) -> Unit,
+  openingNames: com.example.chess.OpeningNames? = null,
   modifier: Modifier = Modifier,
 ) {
   val palette = remember(snapshot.boardTheme) { boardStylePalette(snapshot.boardTheme) }
@@ -681,6 +683,26 @@ fun TopDown2DBoard(
               modifier = Modifier.weight(1f),
             )
           }
+        }
+
+        // Plain-text opening readout (2D mode only, clears after ~5 moves)
+        if (openingNames != null) {
+          val lineText = if (openingNames.black != null) {
+            "White: ${openingNames.white}\nBlack: ${openingNames.black}"
+          } else {
+            "White: ${openingNames.white}"
+          }
+          Text(
+            text = lineText,
+            color = palette.metalAccent.copy(alpha = 0.86f),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 8.dp)
+              .testTag("opening_names_text"),
+          )
         }
       }
     }
