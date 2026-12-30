@@ -71,10 +71,10 @@ enum class AiDifficulty(
   val styleTag: String,
   val glyph: String,
 ) {
-  SQUIRE("Squire", 1, "Bram", 850, "Aggressive · hunts captures", "♟"),
-  KNIGHT("Knight", 2, "Alden", 1150, "Balanced · guards the center", "♞"),
-  BISHOP("Bishop", 2, "Isolde", 1400, "Positional · sharp diagonals", "♝"),
-  MASTER("Master", 3, "Vaelor", 1650, "Tactician · deep search", "♚"),
+  SQUIRE("Squire", 1, "Bram", 250, "Aggressive · hunts captures", "♟"),
+  KNIGHT("Knight", 2, "Alden", 550, "Balanced · guards the center", "♞"),
+  BISHOP("Bishop", 2, "Isolde", 700, "Positional · sharp diagonals", "♝"),
+  MASTER("Master", 3, "Vaelor", 1050, "Tactician · deep search", "♚"),
 }
 
 enum class GameStatus {
@@ -149,8 +149,8 @@ data class GameStats(
   val winsMaster: Int = 0,
   val lossesAi: Int = 0,
   val drawsAi: Int = 0,
-  val playerRating: Int = 800,
-  val peakRating: Int = 800,
+  val playerRating: Int = 200,
+  val peakRating: Int = 200,
   val puzzleStreak: Int = 0,
   val bestPuzzleStreak: Int = 0,
   val passPlayGames: Int = 0,

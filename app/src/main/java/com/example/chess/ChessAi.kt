@@ -187,7 +187,7 @@ object ChessAi {
     val k = kFactorForGames(ratedGamesPlayed)
     val expected = 1.0 / (1.0 + Math.pow(10.0, (opponentElo - currentRating) / 400.0))
     val updated = currentRating + k * (score - expected)
-    return updated.toInt().coerceIn(400, 2600)
+    return updated.toInt().coerceIn(100, 2600)
   }
 
   /**

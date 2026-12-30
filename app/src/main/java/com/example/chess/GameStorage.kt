@@ -98,7 +98,7 @@ class GameStorage(context: Context) {
         val v = capObj.optInt(t.name, 0)
         if (v > 0) capMap[t] = v
       }
-      val loadedRating = obj.optInt("playerRating", 800)
+      val loadedRating = obj.optInt("playerRating", 200)
       GameStats(
         winsSquire = obj.optInt("winsSquire", 0),
         winsKnight = obj.optInt("winsKnight", 0),
