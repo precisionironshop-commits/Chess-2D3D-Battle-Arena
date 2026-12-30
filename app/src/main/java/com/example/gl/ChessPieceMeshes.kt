@@ -21,6 +21,26 @@ class ChessPieceMeshes {
     addBox(0f, -0.06f, 0f, 1.0f, 0.12f, 1.0f, 1f)
   }.build()
 
+  val lightBoardTiles: GlMesh = MeshBuilder().apply {
+    for (row in 0..7) {
+      for (col in 0..7) {
+        if ((row + col) % 2 == 0) {
+          addBox(col - 3.5f, -0.06f, row - 3.5f, 1.0f, 0.12f, 1.0f, 1f)
+        }
+      }
+    }
+  }.build()
+
+  val darkBoardTiles: GlMesh = MeshBuilder().apply {
+    for (row in 0..7) {
+      for (col in 0..7) {
+        if ((row + col) % 2 != 0) {
+          addBox(col - 3.5f, -0.06f, row - 3.5f, 1.0f, 0.12f, 1.0f, 1f)
+        }
+      }
+    }
+  }.build()
+
   val boardFrameBarH: GlMesh = MeshBuilder().apply {
     addBox(0f, -0.08f, 0f, 9.16f, 0.32f, 0.58f, 1.4f)
   }.build()

@@ -29,6 +29,13 @@ class ChessRenderer(
   private lateinit var arenaEnv: ArenaEnvironment
   private val arenaLightBuf = FloatArray(7)
 
+  // EGL context epoch & per-frame GL state cache to avoid redundant driver calls
+  private var glContextEpoch = 0
+  private var boundVboId = -1
+  private var boundTexId = -1
+  private var boundUseTexture = -1f
+  private var boundEmissive = -1f
+
   @Volatile
   var snapshot: BoardRenderSnapshot = BoardRenderSnapshot()
 
@@ -160,6 +167,7 @@ class ChessRenderer(
     GLES20.glEnable(GLES20.GL_BLEND)
     GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
 
+    glContextEpoch++
     shader = GlShader()
     textures = WoodTextures()
     meshes = ChessPieceMeshes()
@@ -235,6 +243,15 @@ class ChessRenderer(
 
     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
     GLES20.glUseProgram(shader.program)
+    boundVboId = -1
+    boundTexId = -1
+    boundUseTexture = -1f
+    boundEmissive = -1f
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    GLES20.glUniform1i(shader.uTexture, 0)
+    GLES20.glEnableVertexAttribArray(shader.aPos)
+    GLES20.glEnableVertexAttribArray(shader.aNormal)
+    GLES20.glEnableVertexAttribArray(shader.aTexCoord)
     GLES20.glUniform3f(shader.uCameraPos, camPosX, camPosY, camPosZ)
     GLES20.glUniform3f(shader.uPointLightPos, ptLightX, ptLightY, ptLightZ)
     GLES20.glUniform3f(shader.uPointLightColor, ptLightR, ptLightG, ptLightB)
@@ -319,6 +336,8 @@ class ChessRenderer(
 
     // Ambient sunlit floating dust motes
     drawDustMotes(now, snap.boardTheme, snap.arena)
+
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
   }
 
   private fun updateCameraAndLights(
@@ -527,29 +546,47 @@ class ChessRenderer(
     drawCoordStrip(meshes.coordStripV, if (snap.boardFlipped) 4.29f else -4.29f, 0f, flipRot, rankTex)
     drawCoordStrip(meshes.coordStripV, if (snap.boardFlipped) -4.29f else 4.29f, 0f, flipRot, rankTex)
 
-    // 64 wooden/marble tiles
-    for (row in 0..7) {
-      for (col in 0..7) {
-        val isLight = (row + col) % 2 == 0
-        val wx = col - 3.5f
-        val wz = row - 3.5f
-        val isLast = (snap.lastMoveFrom?.row == row && snap.lastMoveFrom.col == col) ||
-          (snap.lastMoveTo?.row == row && snap.lastMoveTo.col == col)
-        val tintR = if (isLast) (if (isLight) 1.0f else 1.18f) else 1.0f
-        val tintG = if (isLast) (if (isLight) 0.92f else 1.08f) else 1.0f
-        val tintB = if (isLast) 0.68f else 1.0f
+    // 64 wooden/marble tiles batched into 2 static GPU meshes (light + dark)
+    val tileShininess = if (snap.boardTheme == BoardTheme.OBSIDIAN) 58f else 28f
+    val tileSpec = if (snap.boardTheme == BoardTheme.OBSIDIAN) 0.45f else 0.24f
+    Matrix.setIdentityM(modelMat, 0)
+    drawMesh(
+      mesh = meshes.lightBoardTiles,
+      texId = textures.mapleSquare,
+      r = 1.0f, g = 1.0f, b = 1.0f,
+      shininess = tileShininess,
+      specStrength = tileSpec,
+    )
+    drawMesh(
+      mesh = meshes.darkBoardTiles,
+      texId = textures.walnutSquare,
+      r = 1.0f, g = 1.0f, b = 1.0f,
+      shininess = tileShininess,
+      specStrength = tileSpec,
+    )
 
-        Matrix.setIdentityM(modelMat, 0)
-        Matrix.translateM(modelMat, 0, wx, 0f, wz)
-        drawMesh(
-          mesh = meshes.squareTile,
-          texId = if (isLight) textures.mapleSquare else textures.walnutSquare,
-          r = tintR, g = tintG, b = tintB,
-          shininess = if (snap.boardTheme == BoardTheme.OBSIDIAN) 58f else 28f,
-          specStrength = if (snap.boardTheme == BoardTheme.OBSIDIAN) 0.45f else 0.24f,
-        )
+    // Draw warm last-move highlight overlay only for the 1-2 affected squares
+    snap.lastMoveFrom?.let { drawLastMoveTile(it, tileShininess, tileSpec) }
+    snap.lastMoveTo?.let { to ->
+      if (to != snap.lastMoveFrom) {
+        drawLastMoveTile(to, tileShininess, tileSpec)
       }
     }
+  }
+
+  private fun drawLastMoveTile(sq: Square, shininess: Float, specStrength: Float) {
+    val isLight = (sq.row + sq.col) % 2 == 0
+    Matrix.setIdentityM(modelMat, 0)
+    Matrix.translateM(modelMat, 0, sq.col - 3.5f, 0.0025f, sq.row - 3.5f)
+    drawMesh(
+      mesh = meshes.squareTile,
+      texId = if (isLight) textures.mapleSquare else textures.walnutSquare,
+      r = if (isLight) 1.0f else 1.18f,
+      g = if (isLight) 0.92f else 1.08f,
+      b = 0.68f,
+      shininess = shininess,
+      specStrength = specStrength,
+    )
   }
 
   private fun drawCoordStrip(mesh: GlMesh, tx: Float, tz: Float, rotY: Float, texId: Int) {
@@ -1502,11 +1539,18 @@ class ChessRenderer(
     alpha: Float = 1f,
   ) {
     uploadMatrices()
-    GLES20.glUniform1f(shader.uUseTexture, 1f)
-    GLES20.glUniform1f(shader.uEmissive, 0f)
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-    GLES20.glUniform1i(shader.uTexture, 0)
+    if (boundUseTexture != 1f) {
+      GLES20.glUniform1f(shader.uUseTexture, 1f)
+      boundUseTexture = 1f
+    }
+    if (boundEmissive != 0f) {
+      GLES20.glUniform1f(shader.uEmissive, 0f)
+      boundEmissive = 0f
+    }
+    if (boundTexId != texId) {
+      GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+      boundTexId = texId
+    }
     GLES20.glUniform3f(shader.uColorTint, r, g, b)
     GLES20.glUniform1f(shader.uAlpha, alpha)
     GLES20.glUniform1f(shader.uShininess, shininess)
@@ -1516,8 +1560,14 @@ class ChessRenderer(
 
   private fun drawSolidEmissive(mesh: GlMesh, r: Float, g: Float, b: Float, alpha: Float) {
     uploadMatrices()
-    GLES20.glUniform1f(shader.uUseTexture, 0f)
-    GLES20.glUniform1f(shader.uEmissive, 1f)
+    if (boundUseTexture != 0f) {
+      GLES20.glUniform1f(shader.uUseTexture, 0f)
+      boundUseTexture = 0f
+    }
+    if (boundEmissive != 1f) {
+      GLES20.glUniform1f(shader.uEmissive, 1f)
+      boundEmissive = 1f
+    }
     GLES20.glUniform3f(shader.uColorTint, r, g, b)
     GLES20.glUniform1f(shader.uAlpha, alpha)
     emitMesh(mesh)
@@ -1536,16 +1586,28 @@ class ChessRenderer(
 
   private fun emitMesh(mesh: GlMesh) {
     val stride = 8 * 4
-    val buf = mesh.buffer
-    buf.position(0)
-    GLES20.glEnableVertexAttribArray(shader.aPos)
-    GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, stride, buf)
-    buf.position(3)
-    GLES20.glEnableVertexAttribArray(shader.aNormal)
-    GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, stride, buf)
-    buf.position(6)
-    GLES20.glEnableVertexAttribArray(shader.aTexCoord)
-    GLES20.glVertexAttribPointer(shader.aTexCoord, 2, GLES20.GL_FLOAT, false, stride, buf)
+    val vbo = mesh.ensureVbo(glContextEpoch)
+    if (vbo != 0) {
+      if (boundVboId != vbo) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+        GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, stride, 0)
+        GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, stride, 12)
+        GLES20.glVertexAttribPointer(shader.aTexCoord, 2, GLES20.GL_FLOAT, false, stride, 24)
+        boundVboId = vbo
+      }
+    } else {
+      if (boundVboId != 0) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        boundVboId = 0
+      }
+      val buf = mesh.buffer
+      buf.position(0)
+      GLES20.glVertexAttribPointer(shader.aPos, 3, GLES20.GL_FLOAT, false, stride, buf)
+      buf.position(3)
+      GLES20.glVertexAttribPointer(shader.aNormal, 3, GLES20.GL_FLOAT, false, stride, buf)
+      buf.position(6)
+      GLES20.glVertexAttribPointer(shader.aTexCoord, 2, GLES20.GL_FLOAT, false, stride, buf)
+    }
     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
   }
 

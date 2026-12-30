@@ -1,5 +1,6 @@
 package com.example.gl
 
+import android.opengl.GLES20
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -21,6 +22,33 @@ class GlMesh(data: FloatArray) {
       put(data)
       position(0)
     }
+
+  private var vboId: Int = 0
+  private var vboEpoch: Int = -1
+
+  fun ensureVbo(epoch: Int): Int {
+    if (vboEpoch == epoch) return vboId
+    vboEpoch = epoch
+    vboId = 0
+    if (vertexCount <= 0) return 0
+
+    val ids = IntArray(1)
+    GLES20.glGenBuffers(1, ids, 0)
+    val id = ids[0]
+    if (id == 0) return 0
+
+    buffer.position(0)
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id)
+    GLES20.glBufferData(
+      GLES20.GL_ARRAY_BUFFER,
+      buffer.capacity() * 4,
+      buffer,
+      GLES20.GL_STATIC_DRAW,
+    )
+    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    vboId = id
+    return id
+  }
 }
 
 data class Vec3(val x: Float, val y: Float, val z: Float) {
