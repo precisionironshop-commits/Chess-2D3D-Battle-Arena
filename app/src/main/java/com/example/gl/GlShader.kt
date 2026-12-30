@@ -178,9 +178,9 @@ class GlShader {
           + baseColor * pDiff * uPointLightColor
           + uPointLightColor * pSpec;
 
-        // Subtle warm distance fade pushed well past zoomed-out camera distances
+        // Subtle distance fade pushed past expanded room walls
         float distCam = length(uCameraPos - vWorldPos);
-        float fog = clamp((distCam - 28.0) / 22.0, 0.0, 0.24);
+        float fog = clamp((distCam - 42.0) / 32.0, 0.0, 0.22);
         vec3 fogColor = vec3(0.085, 0.055, 0.032);
         lit = mix(lit, fogColor, fog);
 

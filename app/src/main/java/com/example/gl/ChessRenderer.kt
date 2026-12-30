@@ -26,6 +26,8 @@ class ChessRenderer(
   private lateinit var shader: GlShader
   private lateinit var textures: WoodTextures
   private lateinit var meshes: ChessPieceMeshes
+  private lateinit var arenaEnv: ArenaEnvironment
+  private val arenaLightBuf = FloatArray(7)
 
   @Volatile
   var snapshot: BoardRenderSnapshot = BoardRenderSnapshot()
@@ -161,6 +163,7 @@ class ChessRenderer(
     shader = GlShader()
     textures = WoodTextures()
     meshes = ChessPieceMeshes()
+    arenaEnv = ArenaEnvironment()
     lastFrameNanos = System.nanoTime()
   }
 
@@ -171,7 +174,7 @@ class ChessRenderer(
     val aspect = viewWidth.toFloat() / viewHeight.toFloat()
     val fovY = if (aspect < 0.7f) 46f else if (aspect < 1.0f) 42f else 38f
     currentFovYDeg = fovY
-    Matrix.perspectiveM(projMat, 0, fovY, aspect, 0.5f, 65f)
+    Matrix.perspectiveM(projMat, 0, fovY, aspect, 0.5f, 95f)
   }
 
   override fun onDrawFrame(gl: GL10?) {
@@ -182,15 +185,11 @@ class ChessRenderer(
     val snap = snapshot
     textures.ensureTheme(snap.boardTheme, snap.arena)
 
-    // Matching background clear tone per arena & theme
+    // Matching sky / room backdrop tone per arena
     when (snap.arena) {
-      TabletopArena.COURTYARD -> GLES20.glClearColor(0.088f, 0.104f, 0.125f, 1.0f)
-      TabletopArena.LIBRARY -> GLES20.glClearColor(0.048f, 0.088f, 0.070f, 1.0f)
-      TabletopArena.TAVERN -> when (snap.boardTheme) {
-        BoardTheme.CLASSIC -> GLES20.glClearColor(0.086f, 0.058f, 0.035f, 1.0f)
-        BoardTheme.NORDIC -> GLES20.glClearColor(0.072f, 0.095f, 0.118f, 1.0f)
-        BoardTheme.OBSIDIAN -> GLES20.glClearColor(0.068f, 0.056f, 0.078f, 1.0f)
-      }
+      TabletopArena.COURTYARD -> GLES20.glClearColor(0.145f, 0.190f, 0.275f, 1.0f)
+      TabletopArena.LIBRARY -> GLES20.glClearColor(0.095f, 0.058f, 0.036f, 1.0f)
+      TabletopArena.TAVERN -> GLES20.glClearColor(0.105f, 0.064f, 0.038f, 1.0f)
     }
 
     val battle = snap.activeBattle
@@ -245,7 +244,7 @@ class ChessRenderer(
     GLES20.glUniform1f(shader.uLightWarmth, snap.lightWarmth.coerceIn(-1f, 1f))
 
     // Tabletop, frame, engraved coordinates, and 64 tiles
-    drawTabletopAndBoard(snap)
+    drawTabletopAndBoard(snap, now)
 
     // Physical wooden side trays holding captured 3D pieces!
     drawCapturedSideTrays(snap)
@@ -346,7 +345,14 @@ class ChessRenderer(
     var lookY = 0.05f
     var lookZ = 0f
 
-    ptLightStrength = 0f
+    arenaEnv.computeAmbientLight(snap.arena, nowNanos / 1e9f, arenaLightBuf)
+    ptLightX = arenaLightBuf[0]
+    ptLightY = arenaLightBuf[1]
+    ptLightZ = arenaLightBuf[2]
+    ptLightR = arenaLightBuf[3]
+    ptLightG = arenaLightBuf[4]
+    ptLightB = arenaLightBuf[5]
+    ptLightStrength = arenaLightBuf[6]
     ambientBoost = 0f
 
     // Promotion radiant warm glow
@@ -447,6 +453,13 @@ class ChessRenderer(
       }
     }
 
+    // Keep camera safely inside the expanded room walls (±21.5) even at max zoom-out & low tilt
+    if (battle == null) {
+      val maxRoomXZ = 19.2f
+      targetX = targetX.coerceIn(-maxRoomXZ, maxRoomXZ)
+      targetZ = targetZ.coerceIn(-maxRoomXZ, maxRoomXZ)
+    }
+
     if (!camInitialized) {
       camPosX = targetX; camPosY = targetY; camPosZ = targetZ
       camLookX = lookX; camLookY = lookY; camLookZ = lookZ
@@ -468,9 +481,20 @@ class ChessRenderer(
     }
   }
 
-  private fun drawTabletopAndBoard(snap: BoardRenderSnapshot) {
-    Matrix.setIdentityM(modelMat, 0)
-    drawMesh(meshes.tabletop, textures.tabletopFelt, 0.94f, 0.90f, 0.86f, 6f, 0.04f)
+  private fun drawTabletopAndBoard(snap: BoardRenderSnapshot, nowNanos: Long) {
+    arenaEnv.drawArena(
+      arena = snap.arena,
+      textures = textures,
+      timeSec = nowNanos / 1e9f,
+      modelMat = modelMat,
+      drawMesh = { mesh, texId, r, g, b, shininess, specStrength, alpha ->
+        drawMesh(mesh, texId, r, g, b, shininess, specStrength, alpha)
+      },
+      drawEmissive = { mesh, r, g, b, alpha ->
+        drawSolidEmissive(mesh, r, g, b, alpha)
+      },
+      unitSphere = meshes.unitSphere,
+    )
 
     Matrix.setIdentityM(modelMat, 0)
     drawMesh(meshes.boardSubBase, textures.mahoganyFrame, 0.72f, 0.66f, 0.62f, 22f, 0.2f)

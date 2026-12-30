@@ -26,7 +26,6 @@ class WoodTextures {
   var mahoganyFrame: Int = 0; private set
   var whiteWoodPiece: Int = 0; private set
   var blackWoodPiece: Int = 0; private set
-  var tabletopFelt: Int = 0; private set
   var brushedSteel: Int = 0; private set
   var polishedSteel: Int = 0; private set
   var forgedIron: Int = 0; private set
@@ -41,6 +40,17 @@ class WoodTextures {
   var scorchDecalTex: Int = 0; private set
   var crackDecalTex: Int = 0; private set
 
+  // 3D arena environment textures
+  var plankedOak: Int = 0; private set
+  var tavernPlaster: Int = 0; private set
+  var hearthStone: Int = 0; private set
+  var courtyardStone: Int = 0; private set
+  var libraryFloor: Int = 0; private set
+  var libraryRug: Int = 0; private set
+  var bookshelfTex: Int = 0; private set
+  var leatherCrimson: Int = 0; private set
+  var hedgeFoliage: Int = 0; private set
+
   init {
     brushedSteel = uploadMetalBitmap(128, 178, 186, 198, 224, 232, 240)
     polishedSteel = uploadMetalBitmap(128, 168, 178, 192, 238, 244, 250)
@@ -48,6 +58,15 @@ class WoodTextures {
     darkOak = uploadWoodBitmap(128, 92, 58, 34, 48, 29, 16, 15f, 3.2f, false)
     scorchDecalTex = uploadScorchDecal(128)
     crackDecalTex = uploadCrackDecal(128)
+    plankedOak = uploadPlankedWoodBitmap(256, 116, 74, 42, 68, 41, 22)
+    tavernPlaster = uploadPlasterBitmap(128, 168, 146, 116)
+    hearthStone = uploadStoneBlockBitmap(256, baseTone = 94f, warmth = 6f, mortarTone = 38f)
+    courtyardStone = uploadStoneBlockBitmap(256, baseTone = 132f, warmth = -4f, mortarTone = 62f)
+    libraryFloor = uploadPlankedWoodBitmap(256, 98, 60, 34, 54, 31, 16)
+    libraryRug = uploadPersianRugBitmap(256)
+    bookshelfTex = uploadBookshelfBitmap(512, 256)
+    leatherCrimson = uploadFeltBitmap(128, 96, 30, 28)
+    hedgeFoliage = uploadFoliageBitmap(128)
     applyTheme(BoardTheme.CLASSIC, TabletopArena.TAVERN)
   }
 
@@ -58,7 +77,7 @@ class WoodTextures {
   }
 
   private fun applyTheme(theme: BoardTheme, arena: TabletopArena) {
-    deleteIfValid(mapleSquare, walnutSquare, mahoganyFrame, whiteWoodPiece, blackWoodPiece, tabletopFelt, burnishedBrass, filesStripTex, filesStripFlippedTex, ranksStripTex, ranksStripFlippedTex)
+    deleteIfValid(mapleSquare, walnutSquare, mahoganyFrame, whiteWoodPiece, blackWoodPiece, burnishedBrass, filesStripTex, filesStripFlippedTex, ranksStripTex, ranksStripFlippedTex)
 
     when (theme) {
       BoardTheme.CLASSIC -> {
@@ -67,7 +86,6 @@ class WoodTextures {
         mahoganyFrame = uploadWoodBitmap(128, 76, 42, 24, 46, 23, 12, 16f, 3.0f, false)
         whiteWoodPiece = uploadWoodBitmap(128, 238, 216, 178, 204, 174, 128, 3.5f, 18f, true)
         blackWoodPiece = uploadWoodBitmap(128, 74, 52, 38, 44, 30, 21, 4.0f, 19f, true)
-        tabletopFelt = uploadFeltBitmap(128, 34, 24, 17)
         burnishedBrass = uploadMetalBitmap(128, 198, 152, 68, 246, 210, 122)
         val labelColor = Color.rgb(236, 198, 116)
         filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
@@ -81,7 +99,6 @@ class WoodTextures {
         mahoganyFrame = uploadWoodBitmap(128, 56, 62, 68, 36, 40, 46, 15f, 2.8f, false)
         whiteWoodPiece = uploadWoodBitmap(128, 236, 232, 224, 200, 194, 184, 3.2f, 16f, true)
         blackWoodPiece = uploadWoodBitmap(128, 64, 72, 82, 38, 44, 52, 3.8f, 18f, true)
-        tabletopFelt = uploadFeltBitmap(128, 24, 31, 36)
         burnishedBrass = uploadMetalBitmap(128, 172, 184, 196, 226, 234, 242)
         val labelColor = Color.rgb(212, 222, 232)
         filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
@@ -95,7 +112,6 @@ class WoodTextures {
         mahoganyFrame = uploadWoodBitmap(128, 34, 28, 32, 16, 13, 17, 14f, 2.4f, false)
         whiteWoodPiece = uploadMarbleBitmap(128, 242, 238, 232, 186, 178, 168)
         blackWoodPiece = uploadMarbleBitmap(128, 64, 58, 68, 30, 26, 34)
-        tabletopFelt = uploadFeltBitmap(128, 22, 18, 24)
         burnishedBrass = uploadMetalBitmap(128, 214, 168, 138, 250, 214, 184)
         val labelColor = Color.rgb(242, 202, 170)
         filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
@@ -103,16 +119,6 @@ class WoodTextures {
         ranksStripTex = uploadRankStrip(listOf("8", "7", "6", "5", "4", "3", "2", "1"), labelColor)
         ranksStripFlippedTex = uploadRankStrip(listOf("1", "2", "3", "4", "5", "6", "7", "8"), labelColor)
       }
-    }
-    deleteIfValid(tabletopFelt)
-    tabletopFelt = when (arena) {
-      TabletopArena.TAVERN -> when (theme) {
-        BoardTheme.CLASSIC -> uploadFeltBitmap(128, 38, 26, 18)
-        BoardTheme.NORDIC -> uploadFeltBitmap(128, 28, 34, 40)
-        BoardTheme.OBSIDIAN -> uploadFeltBitmap(128, 26, 20, 28)
-      }
-      TabletopArena.COURTYARD -> uploadStoneCourtyardBitmap(128)
-      TabletopArena.LIBRARY -> uploadFeltBitmap(128, 16, 48, 34)
     }
     currentTheme = theme
     currentArena = arena
@@ -202,26 +208,200 @@ class WoodTextures {
     return uploadTexture(bmp, clamp = false)
   }
 
-  private fun uploadStoneCourtyardBitmap(size: Int): Int {
+  private fun uploadPlankedWoodBitmap(
+    size: Int,
+    baseR: Int, baseG: Int, baseB: Int,
+    grainR: Int, grainG: Int, grainB: Int,
+  ): Int {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    val plankCount = 4
+    val plankH = size / plankCount
+    for (y in 0 until size) {
+      val plank = y / plankH
+      val ly = y % plankH
+      val seamY = ly <= 1 || ly >= plankH - 1
+      val plankTint = when (plank % 4) {
+        0 -> 1.0f
+        1 -> 0.89f
+        2 -> 1.06f
+        else -> 0.94f
+      }
+      val ny = y.toFloat() / size
+      for (x in 0 until size) {
+        val jointX = ((x + plank * (size / 2)) % size) < 2
+        val nx = x.toFloat() / size
+        val warp = sin(nx * 6.283f * 1.5f + plank * 1.7f) * 0.14f + cos(ny * 18.0f + nx * 4.0f) * 0.05f
+        val wave = sin((ny * 24f + warp * 4f + plank * 2.1f) * 3.14159f)
+        val fine = sin((nx * 14f + ny * 68f) * 3.14159f) * 0.07f
+        val t = (0.5f + 0.5f * wave + fine).coerceIn(0f, 1f)
+        val mul = if (seamY || jointX) 0.42f else plankTint
+        val r = ((grainR + (baseR - grainR) * t) * mul).toInt().coerceIn(0, 255)
+        val g = ((grainG + (baseG - grainG) * t) * mul).toInt().coerceIn(0, 255)
+        val b = ((grainB + (baseB - grainB) * t) * mul).toInt().coerceIn(0, 255)
+        pixels[y * size + x] = Color.rgb(r, g, b)
+      }
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    return uploadTexture(bmp, clamp = false)
+  }
+
+  private fun uploadPlasterBitmap(size: Int, br: Int, bg: Int, bb: Int): Int {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    var seed = 2113
+    for (y in 0 until size) {
+      val ny = y.toFloat() / size
+      for (x in 0 until size) {
+        val nx = x.toFloat() / size
+        seed = (seed * 1103515245 + 12345) and 0x7fffffff
+        val grit = (((seed shr 16) and 0xFF) / 255f - 0.5f) * 14f
+        val cloud = sin(nx * 12.56f + cos(ny * 9.42f)) * 7f + cos(ny * 15.7f) * 5f
+        val d = grit + cloud
+        pixels[y * size + x] = Color.rgb(
+          (br + d).toInt().coerceIn(40, 235),
+          (bg + d * 0.9f).toInt().coerceIn(35, 220),
+          (bb + d * 0.75f).toInt().coerceIn(28, 195),
+        )
+      }
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    return uploadTexture(bmp, clamp = false)
+  }
+
+  private fun uploadStoneBlockBitmap(size: Int, baseTone: Float, warmth: Float, mortarTone: Float): Int {
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(size * size)
     var seed = 4099
-    val tile = size / 2
+    val rows = 4
+    val tileH = size / rows
+    val tileW = size / 2
     for (y in 0 until size) {
-      val row = y / tile
-      val ly = y % tile
-      val offset = if (row % 2 == 1) tile / 2 else 0
+      val row = y / tileH
+      val ly = y % tileH
+      val offset = if (row % 2 == 1) tileW / 2 else 0
       for (x in 0 until size) {
         val sx = (x + offset) % size
-        val lx = sx % tile
-        val isMortar = ly < 2 || lx < 2
+        val lx = sx % tileW
+        val isMortar = ly < 3 || lx < 3
+        val edgeBevel = ly < 6 || lx < 6
         seed = (seed * 1103515245 + 12345) and 0x7fffffff
-        val grit = (((seed shr 16) and 0xFF) / 255f - 0.5f) * 18f
-        val tone = if (isMortar) 32f else (66f + ((row + sx / tile) % 2) * 8f)
-        val r = (tone + grit - 2f).toInt().coerceIn(18, 120)
-        val g = (tone + grit + 2f).toInt().coerceIn(22, 128)
-        val b = (tone + grit + 8f).toInt().coerceIn(26, 138)
+        val grit = (((seed shr 16) and 0xFF) / 255f - 0.5f) * 20f
+        val blockHash = ((row * 31 + (sx / tileW) * 17) % 5) * 6f - 10f
+        val bevelDelta = if (edgeBevel && !isMortar) -10f else 0f
+        val tone = if (isMortar) mortarTone else (baseTone + blockHash + bevelDelta)
+        val r = (tone + grit + warmth).toInt().coerceIn(18, 220)
+        val g = (tone + grit + warmth * 0.35f).toInt().coerceIn(18, 218)
+        val b = (tone + grit - warmth * 0.85f).toInt().coerceIn(20, 224)
         pixels[y * size + x] = Color.rgb(r, g, b)
+      }
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    return uploadTexture(bmp, clamp = false)
+  }
+
+  private fun uploadPersianRugBitmap(size: Int): Int {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    canvas.drawColor(Color.rgb(92, 24, 24))
+    paint.style = Paint.Style.STROKE
+    paint.color = Color.rgb(184, 144, 68)
+    paint.strokeWidth = 10f
+    canvas.drawRect(14f, 14f, size - 14f, size - 14f, paint)
+    paint.color = Color.rgb(42, 22, 26)
+    paint.strokeWidth = 6f
+    canvas.drawRect(28f, 28f, size - 28f, size - 28f, paint)
+    paint.color = Color.rgb(168, 128, 58)
+    paint.strokeWidth = 4f
+    canvas.drawRect(40f, 40f, size - 40f, size - 40f, paint)
+    // Subtle woven corner diamonds
+    paint.style = Paint.Style.FILL
+    paint.color = Color.rgb(154, 114, 52)
+    val c = size * 0.5f
+    val path = android.graphics.Path().apply {
+      moveTo(c, 58f); lineTo(size - 58f, c); lineTo(c, size - 58f); lineTo(58f, c); close()
+    }
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 5f
+    canvas.drawPath(path, paint)
+    return uploadTexture(bmp, clamp = true)
+  }
+
+  private fun uploadBookshelfBitmap(w: Int, h: Int): Int {
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Flip Y so shelf ledges sit at the bottom when mapped onto OpenGL quad UVs (v=0 bottom, v=1 top)
+    canvas.save()
+    canvas.translate(0f, h.toFloat())
+    canvas.scale(1f, -1f)
+    // Dark recessed cabinet back
+    canvas.drawColor(Color.rgb(34, 20, 12))
+
+    val shelfCount = 4
+    val shelfH = h.toFloat() / shelfCount
+    val spineColors = intArrayOf(
+      Color.rgb(112, 34, 30), // burgundy
+      Color.rgb(38, 68, 46),  // forest green
+      Color.rgb(34, 48, 76),  // navy
+      Color.rgb(122, 82, 38), // saddle amber
+      Color.rgb(86, 48, 28),  // chestnut
+      Color.rgb(142, 118, 84),// antique parchment
+      Color.rgb(74, 32, 38),  // oxblood
+    )
+    var seed = 7717
+    fun nextRand(): Float {
+      seed = (seed * 1103515245 + 12345) and 0x7fffffff
+      return ((seed shr 16) and 0xFF) / 255f
+    }
+
+    for (s in 0 until shelfCount) {
+      val bottomY = (s + 1) * shelfH - 7f
+      var x = 6f
+      while (x < w - 12f) {
+        if (nextRand() < 0.08f) {
+          x += 8f + nextRand() * 10f
+          continue
+        }
+        val bw = 11f + nextRand() * 14f
+        val bh = shelfH * (0.64f + nextRand() * 0.23f)
+        val col = spineColors[(nextRand() * spineColors.size).toInt().coerceIn(0, spineColors.lastIndex)]
+        paint.color = col
+        canvas.drawRect(x, bottomY - bh, (x + bw - 1.5f).coerceAtMost(w - 4f), bottomY, paint)
+        // Gold leaf spine bands
+        paint.color = Color.rgb(212, 174, 96)
+        canvas.drawRect(x + 1f, bottomY - bh + 6f, (x + bw - 2.5f).coerceAtMost(w - 4f), bottomY - bh + 8f, paint)
+        canvas.drawRect(x + 1f, bottomY - 9f, (x + bw - 2.5f).coerceAtMost(w - 4f), bottomY - 7f, paint)
+        // Spine edge highlight
+        paint.color = Color.argb(46, 255, 240, 210)
+        canvas.drawRect(x, bottomY - bh, x + 1.5f, bottomY, paint)
+        x += bw
+      }
+      // Solid wooden shelf ledge
+      paint.color = Color.rgb(86, 52, 28)
+      canvas.drawRect(0f, bottomY, w.toFloat(), bottomY + 7f, paint)
+      paint.color = Color.rgb(118, 76, 42)
+      canvas.drawRect(0f, bottomY, w.toFloat(), bottomY + 2f, paint)
+    }
+    canvas.restore()
+    return uploadTexture(bmp, clamp = false)
+  }
+
+  private fun uploadFoliageBitmap(size: Int): Int {
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    var seed = 8821
+    for (y in 0 until size) {
+      for (x in 0 until size) {
+        seed = (seed * 1103515245 + 12345) and 0x7fffffff
+        val n = ((seed shr 16) and 0xFF) / 255f
+        val d = sin(x * 0.45f) * cos(y * 0.45f) * 14f + (n - 0.5f) * 26f
+        pixels[y * size + x] = Color.rgb(
+          (48 + d * 0.7f).toInt().coerceIn(22, 92),
+          (82 + d).toInt().coerceIn(36, 134),
+          (44 + d * 0.6f).toInt().coerceIn(20, 82),
+        )
       }
     }
     bmp.setPixels(pixels, 0, size, 0, 0, size, size)

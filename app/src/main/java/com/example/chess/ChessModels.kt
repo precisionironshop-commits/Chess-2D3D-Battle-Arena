@@ -96,9 +96,9 @@ enum class BoardTheme(val label: String) {
 }
 
 enum class TabletopArena(val label: String, val subtitle: String) {
-  TAVERN("Carved Tavern", "Warm oak hall & golden dust"),
-  COURTYARD("Stone Courtyard", "Chiseled masonry & cool air"),
-  LIBRARY("Velvet Library", "Emerald baize & candle glow"),
+  TAVERN("Tavern Hearth", "Oak table & crackling fireplace"),
+  COURTYARD("Castle Courtyard", "Stone walls & evening sky"),
+  LIBRARY("Old Wood Library", "Mahogany shelves & warm study glow"),
 }
 
 enum class BattleSpeed(val label: String, val durationMultiplier: Float) {

@@ -45,10 +45,6 @@ class ChessPieceMeshes {
     addBox(0f, 0.008f, 0f, 0.055f, 0.016f, 8.12f, 1f)
   }.build()
 
-  val tabletop: GlMesh = MeshBuilder().apply {
-    addPlaneQuad(42f, 42f, -0.34f, 10f, 10f)
-  }.build()
-
   val capturedTrayBase: GlMesh = MeshBuilder().apply {
     addBox(0f, -0.25f, 0f, 1.56f, 0.16f, 6.20f, 1.0f)
   }.build()
