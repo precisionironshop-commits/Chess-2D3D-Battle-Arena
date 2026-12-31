@@ -20,6 +20,7 @@ import com.example.chess.GameMode
 import com.example.chess.GameStats
 import com.example.chess.GameStatus
 import com.example.chess.GameStorage
+import com.example.chess.MilitaryRank
 import com.example.chess.MoveRecord
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
@@ -82,7 +83,8 @@ data class ChessUiState(
   val canUndo: Boolean = false,
   val hasSavedMatch: Boolean = false,
   val stats: GameStats = GameStats(),
-  val lastRatingDelta: Int? = null,
+  val promotedToRank: MilitaryRank? = null,
+  val newlyUnlockedSets: List<String> = emptyList(),
   val moveEvaluations: List<Int> = listOf(0),
   val activePuzzle: ChessPuzzle? = null,
   val puzzleStepIndex: Int = 0,
@@ -214,9 +216,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
   private var savedReviewCache: List<ChessPosition>? = null
   private var savedUndoCache: List<UndoEntry>? = null
 
+  private val initialStats = storage.loadStats()
+  private val initialTheme = storage.loadTheme().let { loaded ->
+    if (loaded.isUnlockedFor(initialStats.currentRank)) loaded else BoardTheme.CLASSIC
+  }
+
   private val _uiState = MutableStateFlow(
     ChessUiState(
-      boardTheme = storage.loadTheme(),
+      boardTheme = initialTheme,
       arena = storage.loadArena(),
       battleSpeed = storage.loadBattleSpeed(),
       soundEnabled = storage.loadSoundEnabled().also { soundEngine.enabled = it },
@@ -226,7 +233,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
       topDownLocked = storage.loadTopDownLocked(),
       autoFlipPassPlay = storage.loadAutoFlipPassPlay(),
       solvedPuzzleIds = storage.loadSolvedPuzzles(),
-      stats = storage.loadStats(),
+      stats = initialStats,
       hasSavedMatch = savedMatchCache != null,
     )
   )
@@ -291,9 +298,31 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
           val next = (s.whiteTimeSec - dt).coerceAtLeast(0f)
           if (next <= 0f) {
             aiJob?.cancel()
-            soundEngine.playVictoryFanfare()
             storage.clearSavedMatch()
-            _uiState.update { it.copy(whiteTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.WHITE, isAiThinking = false) }
+            val prevRank = s.stats.currentRank
+            val updatedStats = recordOutcomeIfFinished(
+              current = s.stats,
+              status = GameStatus.TIMEOUT,
+              loserTurn = PieceColor.WHITE,
+              mode = s.mode,
+              humanColor = s.humanColor,
+              difficulty = s.difficulty,
+              captureAttackerType = null,
+            )
+            val promoted = if (s.mode == GameMode.VS_AI && updatedStats.currentRank.tier > prevRank.tier) updatedStats.currentRank else null
+            val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
+            _uiState.update {
+              it.copy(
+                whiteTimeSec = 0f,
+                status = GameStatus.TIMEOUT,
+                timeoutLoser = PieceColor.WHITE,
+                isAiThinking = false,
+                hasSavedMatch = false,
+                stats = updatedStats,
+                promotedToRank = promoted,
+                newlyUnlockedSets = unlocked,
+              )
+            }
           } else {
             val secInt = kotlin.math.ceil(next).toInt()
             if (secInt <= 15 && secInt != lastTickSecond) {
@@ -306,9 +335,31 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
           val next = (s.blackTimeSec - dt).coerceAtLeast(0f)
           if (next <= 0f) {
             aiJob?.cancel()
-            soundEngine.playVictoryFanfare()
             storage.clearSavedMatch()
-            _uiState.update { it.copy(blackTimeSec = 0f, status = GameStatus.TIMEOUT, timeoutLoser = PieceColor.BLACK, isAiThinking = false) }
+            val prevRank = s.stats.currentRank
+            val updatedStats = recordOutcomeIfFinished(
+              current = s.stats,
+              status = GameStatus.TIMEOUT,
+              loserTurn = PieceColor.BLACK,
+              mode = s.mode,
+              humanColor = s.humanColor,
+              difficulty = s.difficulty,
+              captureAttackerType = null,
+            )
+            val promoted = if (s.mode == GameMode.VS_AI && updatedStats.currentRank.tier > prevRank.tier) updatedStats.currentRank else null
+            val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
+            _uiState.update {
+              it.copy(
+                blackTimeSec = 0f,
+                status = GameStatus.TIMEOUT,
+                timeoutLoser = PieceColor.BLACK,
+                isAiThinking = false,
+                hasSavedMatch = false,
+                stats = updatedStats,
+                promotedToRank = promoted,
+                newlyUnlockedSets = unlocked,
+              )
+            }
           } else {
             val secInt = kotlin.math.ceil(next).toInt()
             if (secInt <= 15 && secInt != lastTickSecond) {
@@ -358,7 +409,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         decals = emptyList(),
         canUndo = history.isNotEmpty(),
         moveEvaluations = savedReviewCache?.map { ChessAi.evaluateCentipawns(it) } ?: listOf(ChessAi.evaluateCentipawns(saved.position)),
-        lastRatingDelta = null,
+        promotedToRank = null,
+        newlyUnlockedSets = emptyList(),
         showIntroOverlay = false,
         showNewMatchSheet = false,
         showBattleShowcase = false,
@@ -439,7 +491,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     savedUndoCache = null
     soundEngine.playVictoryFanfare()
 
-    val prevRating = s.stats.playerRating
+    val prevRank = s.stats.currentRank
     val updatedStats = recordOutcomeIfFinished(
       current = s.stats,
       status = GameStatus.RESIGNED,
@@ -449,7 +501,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
       difficulty = s.difficulty,
       captureAttackerType = null,
     )
-    val delta = if (s.mode == GameMode.VS_AI) updatedStats.playerRating - prevRating else null
+    val promoted = if (s.mode == GameMode.VS_AI && updatedStats.currentRank.tier > prevRank.tier) updatedStats.currentRank else null
+    val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
 
     _uiState.update {
       it.copy(
@@ -463,7 +516,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         hasSavedMatch = false,
         showResignConfirm = false,
         stats = updatedStats,
-        lastRatingDelta = delta,
+        promotedToRank = promoted,
+        newlyUnlockedSets = unlocked,
       )
     }
   }
@@ -519,7 +573,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         isAiThinking = false,
         canUndo = false,
         hasSavedMatch = false,
-        lastRatingDelta = null,
+        promotedToRank = null,
+        newlyUnlockedSets = emptyList(),
         moveEvaluations = listOf(0),
         showIntroOverlay = false,
         showNewMatchSheet = false,
@@ -654,6 +709,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun setBoardTheme(theme: BoardTheme) {
+    if (!theme.isUnlockedFor(_uiState.value.stats.currentRank)) return
     storage.saveTheme(theme)
     _uiState.update { it.copy(boardTheme = theme) }
   }
@@ -681,7 +737,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
   fun resetStats() {
     storage.resetStats()
-    _uiState.update { it.copy(stats = GameStats()) }
+    val resetStats = GameStats()
+    val curTheme = _uiState.value.boardTheme
+    val nextTheme = if (curTheme.isUnlockedFor(resetStats.currentRank)) curTheme else BoardTheme.CLASSIC
+    if (nextTheme != curTheme) storage.saveTheme(nextTheme)
+    _uiState.update { it.copy(stats = resetStats, boardTheme = nextTheme) }
   }
 
   fun cycleCameraPreset() {
@@ -989,8 +1049,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     val hapticBump = if (state.hapticsEnabled) state.impactHapticTick + 1 else state.impactHapticTick
 
     val nextEval = ChessAi.evaluateCentipawns(nextPos)
-    val prevRating = state.stats.playerRating
-    val ratingDelta = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus)) updatedStats.playerRating - prevRating else null
+    val prevRank = state.stats.currentRank
+    val promoted = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus) && updatedStats.currentRank.tier > prevRank.tier) {
+      updatedStats.currentRank
+    } else null
+    val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
 
     _uiState.update {
       it.copy(
@@ -1013,7 +1076,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         whiteTimeSec = nextW,
         blackTimeSec = nextB,
         stats = updatedStats,
-        lastRatingDelta = ratingDelta ?: it.lastRatingDelta,
+        promotedToRank = promoted ?: it.promotedToRank,
+        newlyUnlockedSets = if (unlocked.isNotEmpty()) unlocked else it.newlyUnlockedSets,
         canUndo = history.isNotEmpty(),
         impactHapticTick = hapticBump,
       )
@@ -1058,8 +1122,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     val activeDecals = state.decals.filter { nextHalf - it.createdAtHalfMove < 6 }
 
     val nextEval = ChessAi.evaluateCentipawns(nextPos)
-    val prevRating = state.stats.playerRating
-    val ratingDelta = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus)) updatedStats.playerRating - prevRating else null
+    val prevRank = state.stats.currentRank
+    val promoted = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus) && updatedStats.currentRank.tier > prevRank.tier) {
+      updatedStats.currentRank
+    } else null
+    val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
 
     _uiState.update {
       it.copy(
@@ -1081,7 +1148,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         activeSlide = ActiveSlide(moving.id, moving.type, move.from, move.to, rookId, rookFrom, rookTo),
         activePromotion = promoVfx,
         stats = updatedStats,
-        lastRatingDelta = ratingDelta ?: it.lastRatingDelta,
+        promotedToRank = promoted ?: it.promotedToRank,
+        newlyUnlockedSets = if (unlocked.isNotEmpty()) unlocked else it.newlyUnlockedSets,
         canUndo = history.isNotEmpty(),
       )
     }
@@ -1135,8 +1203,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val nextEval = ChessAi.evaluateCentipawns(nextPos)
-    val prevRating = state.stats.playerRating
-    val ratingDelta = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus)) updatedStats.playerRating - prevRating else null
+    val prevRank = state.stats.currentRank
+    val promoted = if (state.mode == GameMode.VS_AI && isTerminalStatus(nextStatus) && updatedStats.currentRank.tier > prevRank.tier) {
+      updatedStats.currentRank
+    } else null
+    val unlocked = if (promoted != null) unlockedThemesBetween(prevRank, promoted) else emptyList()
 
     _uiState.update {
       it.copy(
@@ -1154,7 +1225,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         whiteTimeSec = nextW,
         blackTimeSec = nextB,
         stats = updatedStats,
-        lastRatingDelta = ratingDelta ?: it.lastRatingDelta,
+        promotedToRank = promoted ?: it.promotedToRank,
+        newlyUnlockedSets = if (unlocked.isNotEmpty()) unlocked else it.newlyUnlockedSets,
         canUndo = history.isNotEmpty(),
       )
     }
@@ -1246,20 +1318,28 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         updated = updated.copy(passPlayGames = updated.passPlayGames + 1)
       } else {
         if (isWin && loserTurn != humanColor) {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 1.0, updated.ratedGamesPlayed)
-          val newPeak = maxOf(updated.peakRating, newRating)
+          val nextHardStreak = if (difficulty == AiDifficulty.MASTER) updated.hardWinStreak + 1 else updated.hardWinStreak
+          val nextBestHardStreak = maxOf(updated.bestHardWinStreak, nextHardStreak)
           updated = when (difficulty) {
-            AiDifficulty.SQUIRE -> updated.copy(winsSquire = updated.winsSquire + 1, playerRating = newRating, peakRating = newPeak)
-            AiDifficulty.KNIGHT -> updated.copy(winsKnight = updated.winsKnight + 1, playerRating = newRating, peakRating = newPeak)
-            AiDifficulty.BISHOP -> updated.copy(winsBishop = updated.winsBishop + 1, playerRating = newRating, peakRating = newPeak)
-            AiDifficulty.MASTER -> updated.copy(winsMaster = updated.winsMaster + 1, playerRating = newRating, peakRating = newPeak)
+            AiDifficulty.SQUIRE -> updated.copy(winsSquire = updated.winsSquire + 1)
+            AiDifficulty.KNIGHT -> updated.copy(winsKnight = updated.winsKnight + 1)
+            AiDifficulty.BISHOP -> updated.copy(winsBishop = updated.winsBishop + 1)
+            AiDifficulty.MASTER -> updated.copy(
+              winsMaster = updated.winsMaster + 1,
+              hardWinStreak = nextHardStreak,
+              bestHardWinStreak = nextBestHardStreak,
+            )
           }
         } else if (isWin) {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.0, updated.ratedGamesPlayed)
-          updated = updated.copy(lossesAi = updated.lossesAi + 1, playerRating = newRating, peakRating = maxOf(updated.peakRating, newRating))
+          updated = updated.copy(
+            lossesAi = updated.lossesAi + 1,
+            hardWinStreak = if (difficulty == AiDifficulty.MASTER) 0 else updated.hardWinStreak,
+          )
         } else {
-          val newRating = ChessAi.computeEloUpdate(updated.playerRating, difficulty.elo, 0.5, updated.ratedGamesPlayed)
-          updated = updated.copy(drawsAi = updated.drawsAi + 1, playerRating = newRating, peakRating = maxOf(updated.peakRating, newRating))
+          updated = updated.copy(
+            drawsAi = updated.drawsAi + 1,
+            hardWinStreak = if (difficulty == AiDifficulty.MASTER) 0 else updated.hardWinStreak,
+          )
         }
       }
     }
@@ -1268,6 +1348,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
     return updated
   }
+
+  private fun unlockedThemesBetween(fromRank: MilitaryRank, toRank: MilitaryRank): List<String> =
+    BoardTheme.entries
+      .filter { it.requiredRank != null && it.requiredRank.tier in (fromRank.tier + 1)..toRank.tier }
+      .map { it.label }
 
   private fun persistCurrentMatch(pos: ChessPosition, moveHist: List<MoveRecord>, status: GameStatus) {
     val s = _uiState.value

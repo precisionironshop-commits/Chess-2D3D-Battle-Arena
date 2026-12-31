@@ -107,6 +107,45 @@ fun boardStylePalette(theme: BoardTheme): BoardStylePalette = when (theme) {
     blackPieceShade = Color(0xFF1B161E),
     blackPieceStroke = Color(0xFFEAC2A4),
   )
+  BoardTheme.CRIMSON_BONE -> BoardStylePalette(
+    lightSquare = Color(0xFFDECBB0),
+    darkSquare = Color(0xFF74272D),
+    frameBg = Color(0xFF2F1518),
+    metalAccent = Color(0xFFCE8D55),
+    backdrop = Color(0xFF160B0C),
+    whitePieceFill = Color(0xFFF2E6CE),
+    whitePieceShade = Color(0xFFC5B18C),
+    whitePieceStroke = Color(0xFF4A1D21),
+    blackPieceFill = Color(0xFF6B2228),
+    blackPieceShade = Color(0xFF331013),
+    blackPieceStroke = Color(0xFFDEA26A),
+  )
+  BoardTheme.JADE_STEEL -> BoardStylePalette(
+    lightSquare = Color(0xFFCCD9CE),
+    darkSquare = Color(0xFF2A5745),
+    frameBg = Color(0xFF1D2A24),
+    metalAccent = Color(0xFFC5D4DE),
+    backdrop = Color(0xFF0E1613),
+    whitePieceFill = Color(0xFFE9EFEA),
+    whitePieceShade = Color(0xFFB1C0B4),
+    whitePieceStroke = Color(0xFF223C32),
+    blackPieceFill = Color(0xFF2B5243),
+    blackPieceShade = Color(0xFF152A22),
+    blackPieceStroke = Color(0xFFC5D8D2),
+  )
+  BoardTheme.ROYAL_LAPIS -> BoardStylePalette(
+    lightSquare = Color(0xFFEFE2C2),
+    darkSquare = Color(0xFF21356B),
+    frameBg = Color(0xFF141B30),
+    metalAccent = Color(0xFFF5C954),
+    backdrop = Color(0xFF0A0E1B),
+    whitePieceFill = Color(0xFFFBF2DA),
+    whitePieceShade = Color(0xFFCDB986),
+    whitePieceStroke = Color(0xFF1C2C59),
+    blackPieceFill = Color(0xFF233870),
+    blackPieceShade = Color(0xFF101B3A),
+    blackPieceStroke = Color(0xFFF5CA58),
+  )
 }
 
 /**

@@ -67,14 +67,28 @@ enum class AiDifficulty(
   val label: String,
   val depth: Int,
   val opponentName: String,
-  val elo: Int,
   val styleTag: String,
   val glyph: String,
 ) {
-  SQUIRE("Squire", 1, "Bram", 250, "Aggressive · hunts captures", "♟"),
-  KNIGHT("Knight", 2, "Alden", 550, "Balanced · guards the center", "♞"),
-  BISHOP("Bishop", 2, "Isolde", 700, "Positional · sharp diagonals", "♝"),
-  MASTER("Master", 3, "Vaelor", 1050, "Tactician · deep search", "♚"),
+  SQUIRE("Novice", 1, "Bram", "Aggressive · hunts captures", "♟"),
+  KNIGHT("Easy", 2, "Alden", "Balanced · guards the center", "♞"),
+  BISHOP("Medium", 2, "Isolde", "Positional · sharp diagonals", "♝"),
+  MASTER("Hard", 3, "Vaelor", "Tactician · deep search", "♚"),
+}
+
+enum class MilitaryRank(
+  val tier: Int,
+  val roman: String,
+  val title: String,
+  val requirement: String,
+) {
+  RECRUIT(1, "I", "Recruit", "Starting rank"),
+  FOOTMAN(2, "II", "Footman", "Win 1 game vs AI"),
+  MAN_AT_ARMS(3, "III", "Man-at-Arms", "Beat Easy (Alden)"),
+  SQUIRE(4, "IV", "Squire", "Beat Easy 2× or Medium"),
+  KNIGHT(5, "V", "Knight", "Beat Medium (Isolde) 2×"),
+  CAPTAIN(6, "VI", "Captain", "Beat Hard (Vaelor) once"),
+  LORD_COMMANDER(7, "VII", "Lord Commander", "Beat Hard 2× in a row"),
 }
 
 enum class GameStatus {
@@ -89,10 +103,19 @@ enum class GameStatus {
   RESIGNED,
 }
 
-enum class BoardTheme(val label: String) {
+enum class BoardTheme(
+  val label: String,
+  val requiredRank: MilitaryRank? = null,
+) {
   CLASSIC("Maple & Walnut"),
   NORDIC("Oak & Slate"),
   OBSIDIAN("Marble & Obsidian"),
+  CRIMSON_BONE("Crimson & Bone", MilitaryRank.MAN_AT_ARMS),
+  JADE_STEEL("Jade & Steel", MilitaryRank.KNIGHT),
+  ROYAL_LAPIS("Royal Gold & Lapis", MilitaryRank.LORD_COMMANDER);
+
+  fun isUnlockedFor(rank: MilitaryRank): Boolean =
+    requiredRank == null || rank.tier >= requiredRank.tier
 }
 
 enum class TabletopArena(val label: String, val subtitle: String) {
@@ -149,16 +172,36 @@ data class GameStats(
   val winsMaster: Int = 0,
   val lossesAi: Int = 0,
   val drawsAi: Int = 0,
-  val playerRating: Int = 200,
-  val peakRating: Int = 200,
+  val hardWinStreak: Int = 0,
+  val bestHardWinStreak: Int = 0,
   val puzzleStreak: Int = 0,
   val bestPuzzleStreak: Int = 0,
   val passPlayGames: Int = 0,
   val capturesByPiece: Map<PieceType, Int> = emptyMap(),
 ) {
   val totalWins: Int get() = winsSquire + winsKnight + winsBishop + winsMaster
-  val ratedGamesPlayed: Int get() = totalWins + lossesAi + drawsAi
   val totalCaptures: Int get() = capturesByPiece.values.sum()
+
+  val currentRank: MilitaryRank
+    get() = when {
+      bestHardWinStreak >= 2 -> MilitaryRank.LORD_COMMANDER
+      winsMaster >= 1 -> MilitaryRank.CAPTAIN
+      winsBishop >= 2 -> MilitaryRank.KNIGHT
+      winsBishop >= 1 || winsKnight >= 2 -> MilitaryRank.SQUIRE
+      winsKnight >= 1 -> MilitaryRank.MAN_AT_ARMS
+      totalWins >= 1 -> MilitaryRank.FOOTMAN
+      else -> MilitaryRank.RECRUIT
+    }
+
+  fun nextRankHint(): String = when (currentRank) {
+    MilitaryRank.RECRUIT -> "Next: Footman · Win 1 game vs AI"
+    MilitaryRank.FOOTMAN -> "Next: Man-at-Arms · Beat Easy (Alden)"
+    MilitaryRank.MAN_AT_ARMS -> "Next: Squire · Easy ${winsKnight}/2 or beat Medium"
+    MilitaryRank.SQUIRE -> "Next: Knight · Medium ${winsBishop}/2"
+    MilitaryRank.KNIGHT -> "Next: Captain · Beat Hard (Vaelor) once"
+    MilitaryRank.CAPTAIN -> "Next: Lord Commander · Hard streak ${hardWinStreak}/2"
+    MilitaryRank.LORD_COMMANDER -> "Highest rank achieved"
+  }
 
   fun winsAgainst(diff: AiDifficulty): Int = when (diff) {
     AiDifficulty.SQUIRE -> winsSquire

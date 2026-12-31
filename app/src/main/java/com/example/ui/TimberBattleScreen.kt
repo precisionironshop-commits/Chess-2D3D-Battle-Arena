@@ -51,8 +51,10 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,6 +93,7 @@ import com.example.chess.BattleSpeed
 import com.example.chess.ChessPiece
 import com.example.chess.GameMode
 import com.example.chess.GameStatus
+import com.example.chess.MilitaryRank
 import com.example.chess.MoveRecord
 import com.example.chess.PieceColor
 import com.example.chess.TimeControl
@@ -242,9 +245,9 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
               } else null
               CapturedTray(
                 label = if (topIsBlack) {
-                  if (state.mode == GameMode.VS_AI && state.humanColor == PieceColor.WHITE) "${state.difficulty.opponentName} · ${state.difficulty.elo}" else "Black"
+                  if (state.mode == GameMode.VS_AI && state.humanColor == PieceColor.WHITE) "${state.difficulty.opponentName} · ${state.difficulty.label}" else "Black"
                 } else {
-                  if (state.mode == GameMode.VS_AI && state.humanColor == PieceColor.BLACK) "${state.difficulty.opponentName} · ${state.difficulty.elo}" else "White"
+                  if (state.mode == GameMode.VS_AI && state.humanColor == PieceColor.BLACK) "${state.difficulty.opponentName} · ${state.difficulty.label}" else "White"
                 },
                 isLightSide = !topIsBlack,
                 isTurn = !state.isReviewing && ((topIsBlack && state.position.turn == PieceColor.BLACK) || (!topIsBlack && state.position.turn == PieceColor.WHITE)),
@@ -375,7 +378,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
     ) {
       IntroOverlay(
         hasSavedMatch = state.hasSavedMatch,
-        playerRating = state.stats.playerRating,
+        currentRank = state.stats.currentRank,
         onResume = { viewModel.resumeSavedMatch() },
         onPlayAi = { viewModel.setShowNewMatchSheet(true) },
         onPassPlay = { viewModel.startQuickGame(GameMode.PASS_AND_PLAY) },
@@ -465,9 +468,10 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
       GameOverOverlay(
         status = state.status,
         loserTurn = state.effectiveLoserTurn,
-        playerRating = if (state.mode == GameMode.VS_AI) state.stats.playerRating else null,
-        peakRating = if (state.mode == GameMode.VS_AI) state.stats.peakRating else null,
-        ratingDelta = if (state.mode == GameMode.VS_AI) state.lastRatingDelta else null,
+        currentRank = if (state.mode == GameMode.VS_AI) state.stats.currentRank else null,
+        promotedToRank = if (state.mode == GameMode.VS_AI) state.promotedToRank else null,
+        newlyUnlockedSets = if (state.mode == GameMode.VS_AI) state.newlyUnlockedSets else emptyList(),
+        nextRankHint = if (state.mode == GameMode.VS_AI) state.stats.nextRankHint() else null,
         matchReview = matchReview,
         turningPoint = state.biggestTurningPoint,
         onJumpToTurningPoint = {
@@ -1153,7 +1157,7 @@ private fun ViewToggleRow(
 @Composable
 private fun IntroOverlay(
   hasSavedMatch: Boolean,
-  playerRating: Int,
+  currentRank: MilitaryRank,
   onResume: () -> Unit,
   onPlayAi: () -> Unit,
   onPassPlay: () -> Unit,
@@ -1210,14 +1214,25 @@ private fun IntroOverlay(
         shape = RoundedCornerShape(999.dp),
         color = WalnutSurface.copy(alpha = 0.80f),
         border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.50f)),
-        modifier = Modifier.testTag("intro_rating_pill"),
+        modifier = Modifier.testTag("intro_rank_pill"),
       ) {
-        Text(
-          text = "Rating $playerRating",
-          style = MaterialTheme.typography.labelMedium,
-          color = BrassGold,
+        Row(
           modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          Icon(
+            imageVector = if (currentRank == MilitaryRank.LORD_COMMANDER) Icons.Rounded.WorkspacePremium else Icons.Rounded.Shield,
+            contentDescription = null,
+            tint = BrassGold,
+            modifier = Modifier.size(14.dp),
+          )
+          Text(
+            text = "${currentRank.roman} · ${currentRank.title}",
+            style = MaterialTheme.typography.labelMedium,
+            color = BrassGold,
+          )
+        }
       }
     }
 

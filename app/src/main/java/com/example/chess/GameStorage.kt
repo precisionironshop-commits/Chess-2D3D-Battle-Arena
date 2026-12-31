@@ -98,7 +98,8 @@ class GameStorage(context: Context) {
         val v = capObj.optInt(t.name, 0)
         if (v > 0) capMap[t] = v
       }
-      val loadedRating = obj.optInt("playerRating", 200)
+      val streak = obj.optInt("hardWinStreak", 0).coerceAtLeast(0)
+      val bestStreak = obj.optInt("bestHardWinStreak", streak).coerceAtLeast(streak)
       GameStats(
         winsSquire = obj.optInt("winsSquire", 0),
         winsKnight = obj.optInt("winsKnight", 0),
@@ -106,8 +107,8 @@ class GameStorage(context: Context) {
         winsMaster = obj.optInt("winsMaster", 0),
         lossesAi = obj.optInt("lossesAi", 0),
         drawsAi = obj.optInt("drawsAi", 0),
-        playerRating = loadedRating,
-        peakRating = obj.optInt("peakRating", loadedRating).coerceAtLeast(loadedRating),
+        hardWinStreak = streak,
+        bestHardWinStreak = bestStreak,
         puzzleStreak = obj.optInt("puzzleStreak", 0),
         bestPuzzleStreak = obj.optInt("bestPuzzleStreak", 0),
         passPlayGames = obj.optInt("passPlayGames", 0),
@@ -130,8 +131,8 @@ class GameStorage(context: Context) {
       put("winsMaster", stats.winsMaster)
       put("lossesAi", stats.lossesAi)
       put("drawsAi", stats.drawsAi)
-      put("playerRating", stats.playerRating)
-      put("peakRating", maxOf(stats.peakRating, stats.playerRating))
+      put("hardWinStreak", stats.hardWinStreak)
+      put("bestHardWinStreak", maxOf(stats.bestHardWinStreak, stats.hardWinStreak))
       put("puzzleStreak", stats.puzzleStreak)
       put("bestPuzzleStreak", stats.bestPuzzleStreak)
       put("passPlayGames", stats.passPlayGames)

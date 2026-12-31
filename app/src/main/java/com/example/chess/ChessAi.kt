@@ -167,30 +167,6 @@ object ChessAi {
   }
 
   /**
-   * Computes Chess.com-style Elo update with provisional K-factors:
-   * - First 10 rated games: K = 40 (quick placement)
-   * - Games 11–30: K = 24
-   * - Established (30+): K = 16
-   */
-  fun kFactorForGames(ratedGamesPlayed: Int): Double = when {
-    ratedGamesPlayed < 10 -> 40.0
-    ratedGamesPlayed < 30 -> 24.0
-    else -> 16.0
-  }
-
-  fun computeEloUpdate(
-    currentRating: Int,
-    opponentElo: Int,
-    score: Double,
-    ratedGamesPlayed: Int = 15,
-  ): Int {
-    val k = kFactorForGames(ratedGamesPlayed)
-    val expected = 1.0 / (1.0 + Math.pow(10.0, (opponentElo - currentRating) / 400.0))
-    val updated = currentRating + k * (score - expected)
-    return updated.toInt().coerceIn(100, 2600)
-  }
-
-  /**
    * Computes the AI's think delay (ms) in timed battles from the human's last move time:
    * - < 10s: randomly 1s less, exact same time, or 1s longer (floored at 0.35s).
    * - >= 10s: defaults to 10.0s.

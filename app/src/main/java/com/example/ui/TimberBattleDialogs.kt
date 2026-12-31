@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Whatshot
@@ -60,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,6 +75,7 @@ import com.example.R
 import com.example.chess.AiDifficulty
 import com.example.chess.BattleSpeed
 import com.example.chess.BoardTheme
+import com.example.chess.MilitaryRank
 import com.example.chess.ChessPuzzle
 import com.example.chess.ChessPuzzles
 import com.example.chess.GameMode
@@ -344,14 +347,20 @@ fun SettingsStatsOverlay(
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           BoardTheme.entries.forEach { t ->
-            val selected = t == theme
+            val unlocked = t.isUnlockedFor(stats.currentRank)
+            val selected = t == theme && unlocked
             Surface(
-              onClick = { onSelectTheme(t) },
+              onClick = { if (unlocked) onSelectTheme(t) },
+              enabled = unlocked,
               shape = RoundedCornerShape(14.dp),
               color = if (selected) WalnutElevated else EspressoBg.copy(alpha = 0.45f),
-              border = BorderStroke(1.2.dp, if (selected) BrassGold else WalnutBorder),
+              border = BorderStroke(
+                1.2.dp,
+                if (selected) BrassGold else if (unlocked) WalnutBorder else WalnutBorder.copy(alpha = 0.45f),
+              ),
               modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (unlocked) 1f else 0.58f)
                 .testTag("theme_${t.name.lowercase()}"),
             ) {
               Column(
@@ -366,14 +375,30 @@ fun SettingsStatsOverlay(
                   Text(
                     text = t.label,
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (selected) BrassGold else IvoryText,
+                    color = if (selected) BrassGold else if (unlocked) IvoryText else ParchmentMuted,
                   )
-                  if (selected) {
-                    Text(
+                  when {
+                    selected -> Text(
                       text = "Active",
                       style = MaterialTheme.typography.labelMedium,
                       color = BrassGold,
                     )
+                    !unlocked && t.requiredRank != null -> Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Locked",
+                        tint = ParchmentMuted,
+                        modifier = Modifier.size(14.dp),
+                      )
+                      Text(
+                        text = "${t.requiredRank.roman} · ${t.requiredRank.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ParchmentMuted,
+                      )
+                    }
                   }
                 }
                 PieceStyleLineupRow(
@@ -583,13 +608,14 @@ fun SettingsStatsOverlay(
 
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          StatPill("Rating", stats.playerRating.toString(), Modifier.weight(1f))
-          StatPill("Peak", stats.peakRating.toString(), Modifier.weight(1f))
+          StatPill("Hard Strk", "${stats.hardWinStreak}/2", Modifier.weight(1f))
           StatPill("W-D-L", "${stats.totalWins}-${stats.drawsAi}-${stats.lossesAi}", Modifier.weight(1.2f))
-          StatPill("Streak", "${stats.puzzleStreak}/${stats.bestPuzzleStreak}", Modifier.weight(1f))
+          StatPill("Puzzles", "${stats.puzzleStreak}/${stats.bestPuzzleStreak}", Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        RankLadderCard(stats = stats)
         Spacer(Modifier.height(8.dp))
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -784,13 +810,13 @@ fun NewMatchOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(text = "Opponent Ladder", style = MaterialTheme.typography.labelLarge, color = ParchmentMuted)
-            val ratingText = if (stats.ratedGamesPlayed < 10) {
-              "Rating: ${stats.playerRating} (Prov.)"
-            } else {
-              "Rating: ${stats.playerRating} · Peak ${stats.peakRating}"
-            }
-            Text(text = ratingText, style = MaterialTheme.typography.labelMedium, color = BrassGold)
+            Text(text = "Opponents", style = MaterialTheme.typography.labelLarge, color = ParchmentMuted)
+            val rank = stats.currentRank
+            Text(
+              text = "${rank.roman} · ${rank.title}",
+              style = MaterialTheme.typography.labelMedium,
+              color = BrassGold,
+            )
           }
           Spacer(Modifier.height(8.dp))
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -827,7 +853,7 @@ fun NewMatchOverlay(
                     }
                     Column {
                       Text(
-                        text = "${d.opponentName} · ${d.elo}",
+                        text = "${d.opponentName} · ${d.label}",
                         style = MaterialTheme.typography.titleSmall,
                         color = if (selected) BrassGold else IvoryText,
                       )
@@ -1053,9 +1079,10 @@ fun PromotionPickerOverlay(
 fun GameOverOverlay(
   status: GameStatus,
   loserTurn: PieceColor,
-  playerRating: Int? = null,
-  peakRating: Int? = null,
-  ratingDelta: Int? = null,
+  currentRank: MilitaryRank? = null,
+  promotedToRank: MilitaryRank? = null,
+  newlyUnlockedSets: List<String> = emptyList(),
+  nextRankHint: String? = null,
   matchReview: MatchReviewSummary? = null,
   turningPoint: TurningPoint? = null,
   onJumpToTurningPoint: (() -> Unit)? = null,
@@ -1116,20 +1143,58 @@ fun GameOverOverlay(
           color = BrassGold,
           textAlign = TextAlign.Center,
         )
-        if (playerRating != null && ratingDelta != null) {
+        if (currentRank != null) {
           Spacer(Modifier.height(10.dp))
-          val deltaSign = if (ratingDelta >= 0) "+$ratingDelta" else "$ratingDelta"
-          val peakSuffix = if (peakRating != null) " · Peak $peakRating" else ""
+          val promoted = promotedToRank != null
+          val badgeText = if (promotedToRank != null) {
+            "PROMOTED · ${promotedToRank.roman} ${promotedToRank.title}"
+          } else {
+            "Rank ${currentRank.roman} · ${currentRank.title}"
+          }
           Surface(
             shape = RoundedCornerShape(10.dp),
             color = EspressoBg.copy(alpha = 0.6f),
-            border = BorderStroke(1.dp, if (ratingDelta >= 0) Color(0xFF66D87B).copy(alpha = 0.6f) else BattleCrimson.copy(alpha = 0.6f)),
+            border = BorderStroke(
+              1.dp,
+              if (promoted) Color(0xFF66D87B).copy(alpha = 0.75f) else BrassGold.copy(alpha = 0.5f),
+            ),
+            modifier = Modifier.testTag("gameover_rank_badge"),
           ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = if (currentRank == MilitaryRank.LORD_COMMANDER) Icons.Rounded.WorkspacePremium else Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = if (promoted) Color(0xFF66D87B) else BrassGold,
+                modifier = Modifier.size(16.dp),
+              )
+              Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (promoted) Color(0xFF66D87B) else BrassGold,
+              )
+            }
+          }
+          if (newlyUnlockedSets.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
             Text(
-              text = "Rating $playerRating ($deltaSign)$peakSuffix",
-              style = MaterialTheme.typography.labelLarge,
-              color = if (ratingDelta >= 0) Color(0xFF66D87B) else Color(0xFFEF6C64),
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+              text = "Unlocked set: ${newlyUnlockedSets.joinToString(", ")}",
+              style = MaterialTheme.typography.labelMedium,
+              color = BrassGold,
+              fontWeight = FontWeight.SemiBold,
+              textAlign = TextAlign.Center,
+            )
+          }
+          if (!nextRankHint.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = nextRankHint,
+              style = MaterialTheme.typography.labelSmall,
+              color = ParchmentMuted,
+              textAlign = TextAlign.Center,
             )
           }
         }
@@ -1191,6 +1256,91 @@ fun GameOverOverlay(
             .testTag("gameover_main_menu_button"),
         ) {
           Text(stringResource(R.string.btn_main_menu), color = IvoryText)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun RankLadderCard(stats: GameStats) {
+  val current = stats.currentRank
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = EspressoBg.copy(alpha = 0.45f),
+    border = BorderStroke(1.dp, WalnutBorder.copy(alpha = 0.65f)),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("stats_rank_ladder_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Military Ranks",
+          style = MaterialTheme.typography.labelMedium,
+          color = ParchmentMuted,
+        )
+        Text(
+          text = "${current.roman} · ${current.title}",
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Bold,
+          color = BrassGold,
+        )
+      }
+      MilitaryRank.entries.forEach { rank ->
+        val isCurrent = rank == current
+        val unlocked = rank.tier <= current.tier
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isCurrent) BrassGold.copy(alpha = 0.14f) else Color.Transparent)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Text(
+              text = rank.roman,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = if (isCurrent) BrassGold else if (unlocked) IvoryText else ParchmentMuted.copy(alpha = 0.6f),
+              modifier = Modifier.width(24.dp),
+            )
+            Column {
+              val rewardSet = BoardTheme.entries.firstOrNull { it.requiredRank == rank }
+              Text(
+                text = rank.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                color = if (isCurrent) BrassGold else if (unlocked) IvoryText else ParchmentMuted.copy(alpha = 0.7f),
+              )
+              Text(
+                text = if (rewardSet != null) "${rank.requirement} · Unlocks ${rewardSet.label}" else rank.requirement,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (rewardSet != null && unlocked) BrassGold.copy(alpha = 0.9f) else ParchmentMuted.copy(alpha = if (unlocked) 0.85f else 0.6f),
+              )
+            }
+          }
+          if (unlocked) {
+            Icon(
+              imageVector = if (rank == MilitaryRank.LORD_COMMANDER) Icons.Rounded.WorkspacePremium else Icons.Rounded.CheckCircle,
+              contentDescription = "Unlocked",
+              tint = if (isCurrent) BrassGold else Color(0xFF66D87B),
+              modifier = Modifier.size(16.dp),
+            )
+          }
         }
       }
     }

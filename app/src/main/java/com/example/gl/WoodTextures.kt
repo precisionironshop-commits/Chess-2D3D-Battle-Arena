@@ -119,6 +119,45 @@ class WoodTextures {
         ranksStripTex = uploadRankStrip(listOf("8", "7", "6", "5", "4", "3", "2", "1"), labelColor)
         ranksStripFlippedTex = uploadRankStrip(listOf("1", "2", "3", "4", "5", "6", "7", "8"), labelColor)
       }
+      BoardTheme.CRIMSON_BONE -> {
+        mapleSquare = uploadWoodBitmap(128, 224, 204, 174, 184, 162, 130, 10f, 2.2f, false)
+        walnutSquare = uploadWoodBitmap(128, 128, 42, 48, 76, 20, 24, 13f, 2.6f, false)
+        mahoganyFrame = uploadWoodBitmap(128, 56, 24, 28, 30, 12, 15, 15f, 2.8f, false)
+        whiteWoodPiece = uploadWoodBitmap(128, 242, 230, 206, 206, 190, 160, 3.2f, 16f, true)
+        blackWoodPiece = uploadWoodBitmap(128, 114, 34, 40, 62, 16, 20, 4.0f, 18f, true)
+        burnishedBrass = uploadMetalBitmap(128, 188, 122, 74, 238, 178, 124)
+        val labelColor = Color.rgb(236, 182, 132)
+        filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
+        filesStripFlippedTex = uploadFileStrip(listOf("H", "G", "F", "E", "D", "C", "B", "A"), labelColor)
+        ranksStripTex = uploadRankStrip(listOf("8", "7", "6", "5", "4", "3", "2", "1"), labelColor)
+        ranksStripFlippedTex = uploadRankStrip(listOf("1", "2", "3", "4", "5", "6", "7", "8"), labelColor)
+      }
+      BoardTheme.JADE_STEEL -> {
+        mapleSquare = uploadMarbleBitmap(128, 206, 222, 208, 146, 168, 150)
+        walnutSquare = uploadMarbleBitmap(128, 44, 98, 76, 20, 56, 44)
+        mahoganyFrame = uploadWoodBitmap(128, 28, 46, 38, 14, 26, 22, 14f, 2.4f, false)
+        whiteWoodPiece = uploadMarbleBitmap(128, 234, 240, 234, 174, 186, 176)
+        blackWoodPiece = uploadMarbleBitmap(128, 40, 84, 68, 18, 46, 38)
+        burnishedBrass = uploadMetalBitmap(128, 174, 192, 204, 230, 240, 248)
+        val labelColor = Color.rgb(214, 232, 228)
+        filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
+        filesStripFlippedTex = uploadFileStrip(listOf("H", "G", "F", "E", "D", "C", "B", "A"), labelColor)
+        ranksStripTex = uploadRankStrip(listOf("8", "7", "6", "5", "4", "3", "2", "1"), labelColor)
+        ranksStripFlippedTex = uploadRankStrip(listOf("1", "2", "3", "4", "5", "6", "7", "8"), labelColor)
+      }
+      BoardTheme.ROYAL_LAPIS -> {
+        mapleSquare = uploadMarbleBitmap(128, 242, 228, 194, 196, 176, 134)
+        walnutSquare = uploadMarbleBitmap(128, 36, 60, 128, 16, 30, 74)
+        mahoganyFrame = uploadWoodBitmap(128, 20, 28, 54, 10, 14, 30, 14f, 2.2f, false)
+        whiteWoodPiece = uploadMarbleBitmap(128, 250, 242, 218, 204, 186, 142)
+        blackWoodPiece = uploadMarbleBitmap(128, 34, 54, 118, 16, 26, 66)
+        burnishedBrass = uploadMetalBitmap(128, 226, 178, 58, 255, 224, 118)
+        val labelColor = Color.rgb(250, 212, 108)
+        filesStripTex = uploadFileStrip(listOf("A", "B", "C", "D", "E", "F", "G", "H"), labelColor)
+        filesStripFlippedTex = uploadFileStrip(listOf("H", "G", "F", "E", "D", "C", "B", "A"), labelColor)
+        ranksStripTex = uploadRankStrip(listOf("8", "7", "6", "5", "4", "3", "2", "1"), labelColor)
+        ranksStripFlippedTex = uploadRankStrip(listOf("1", "2", "3", "4", "5", "6", "7", "8"), labelColor)
+      }
     }
     currentTheme = theme
     currentArena = arena

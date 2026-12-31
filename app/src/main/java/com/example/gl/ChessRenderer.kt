@@ -547,8 +547,13 @@ class ChessRenderer(
     drawCoordStrip(meshes.coordStripV, if (snap.boardFlipped) -4.29f else 4.29f, 0f, flipRot, rankTex)
 
     // 64 wooden/marble tiles batched into 2 static GPU meshes (light + dark)
-    val tileShininess = if (snap.boardTheme == BoardTheme.OBSIDIAN) 58f else 28f
-    val tileSpec = if (snap.boardTheme == BoardTheme.OBSIDIAN) 0.45f else 0.24f
+    val (tileShininess, tileSpec) = when (snap.boardTheme) {
+      BoardTheme.OBSIDIAN -> 58f to 0.45f
+      BoardTheme.CRIMSON_BONE -> 34f to 0.28f
+      BoardTheme.JADE_STEEL -> 54f to 0.44f
+      BoardTheme.ROYAL_LAPIS -> 66f to 0.56f
+      else -> 28f to 0.24f
+    }
     Matrix.setIdentityM(modelMat, 0)
     drawMesh(
       mesh = meshes.lightBoardTiles,
@@ -689,6 +694,9 @@ class ChessRenderer(
         BoardTheme.CLASSIC -> Triple(1.0f, 0.90f, 0.65f)
         BoardTheme.NORDIC -> Triple(0.86f, 0.94f, 1.0f)
         BoardTheme.OBSIDIAN -> Triple(1.0f, 0.84f, 0.78f)
+        BoardTheme.CRIMSON_BONE -> Triple(1.0f, 0.76f, 0.52f)
+        BoardTheme.JADE_STEEL -> Triple(0.76f, 0.96f, 0.88f)
+        BoardTheme.ROYAL_LAPIS -> Triple(1.0f, 0.90f, 0.48f)
       }
     }
     for (m in dustMotes) {
@@ -722,6 +730,9 @@ class ChessRenderer(
     BoardTheme.CLASSIC -> Triple(1.0f, 0.80f, 0.32f)
     BoardTheme.NORDIC -> Triple(0.54f, 0.88f, 1.0f)
     BoardTheme.OBSIDIAN -> Triple(0.96f, 0.56f, 0.72f)
+    BoardTheme.CRIMSON_BONE -> Triple(1.0f, 0.42f, 0.34f)
+    BoardTheme.JADE_STEEL -> Triple(0.42f, 0.92f, 0.74f)
+    BoardTheme.ROYAL_LAPIS -> Triple(1.0f, 0.86f, 0.32f)
   }
 
   private fun drawEpicBattle(battle: ActiveBattle, theme: BoardTheme, p: Float, nowNanos: Long) {
