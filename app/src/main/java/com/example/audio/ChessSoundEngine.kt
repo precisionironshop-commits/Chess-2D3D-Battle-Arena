@@ -12,29 +12,156 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.tanh
 import kotlin.random.Random
 
 class ChessSoundEngine {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val sampleRate = 22050
+  private val thudSampleRate = 44100
 
   @Volatile
   var enabled: Boolean = true
 
   fun playWoodTap(pieceType: PieceType = PieceType.PAWN) {
     if (!enabled) return
-    val (f1, f2, dur, decay, gain) = when (pieceType) {
-      PieceType.KING, PieceType.QUEEN -> TapSpec(178f, 360f, 0.13f, 30f, 0.78f)
-      PieceType.ROOK -> TapSpec(215f, 450f, 0.11f, 36f, 0.74f)
-      PieceType.BISHOP, PieceType.KNIGHT -> TapSpec(285f, 610f, 0.095f, 44f, 0.68f)
-      PieceType.PAWN -> TapSpec(395f, 840f, 0.072f, 58f, 0.58f)
+    val base = when (pieceType) {
+      PieceType.KING, PieceType.QUEEN -> ThudSpec(
+        thumpStartHz = 112f,
+        thumpEndHz = 74f,
+        thumpDecay = 30f,
+        knockHz = 212f,
+        knockOverHz = 338f,
+        knockDecay = 68f,
+        feltCutoffHz = 520f,
+        feltDecay = 95f,
+        attackRate = 560f,
+        settleDelaySec = 0.024f,
+        settleGain = 0.11f,
+        durSec = 0.16f,
+        gain = 0.92f,
+      )
+      PieceType.ROOK -> ThudSpec(
+        thumpStartHz = 128f,
+        thumpEndHz = 84f,
+        thumpDecay = 34f,
+        knockHz = 248f,
+        knockOverHz = 396f,
+        knockDecay = 78f,
+        feltCutoffHz = 600f,
+        feltDecay = 108f,
+        attackRate = 620f,
+        settleDelaySec = 0.021f,
+        settleGain = 0.08f,
+        durSec = 0.14f,
+        gain = 0.86f,
+      )
+      PieceType.BISHOP, PieceType.KNIGHT -> ThudSpec(
+        thumpStartHz = 144f,
+        thumpEndHz = 94f,
+        thumpDecay = 40f,
+        knockHz = 286f,
+        knockOverHz = 456f,
+        knockDecay = 90f,
+        feltCutoffHz = 680f,
+        feltDecay = 122f,
+        attackRate = 680f,
+        settleDelaySec = 0.019f,
+        settleGain = 0.06f,
+        durSec = 0.125f,
+        gain = 0.80f,
+      )
+      PieceType.PAWN -> ThudSpec(
+        thumpStartHz = 166f,
+        thumpEndHz = 108f,
+        thumpDecay = 47f,
+        knockHz = 336f,
+        knockOverHz = 538f,
+        knockDecay = 108f,
+        feltCutoffHz = 760f,
+        feltDecay = 140f,
+        attackRate = 760f,
+        settleDelaySec = 0f,
+        settleGain = 0f,
+        durSec = 0.11f,
+        gain = 0.72f,
+      )
     }
-    playPcm(dur) { t ->
-      val env = exp(-t * decay)
-      val body = sin(2f * PI.toFloat() * f1 * t) * 0.58f +
-        sin(2f * PI.toFloat() * f2 * t) * 0.28f +
-        (Random.nextFloat() * 2f - 1f) * exp(-t * 150f) * 0.34f
-      body * env * gain
+    playFeltWoodThud(base, preKnockGain = 0f)
+  }
+
+  private fun playFeltWoodThud(spec: ThudSpec, preKnockGain: Float) {
+    // Subtle natural variation so consecutive moves feel handcrafted rather than identical
+    val pitchJitter = 1f + (Random.nextFloat() * 2f - 1f) * 0.045f
+    val gainJitter = 1f + (Random.nextFloat() * 2f - 1f) * 0.055f
+    val dt = 1f / thudSampleRate
+    val twoPi = 2f * PI.toFloat()
+
+    // One-pole LP coefficient applied twice (2-pole cascaded) to muffle high frequencies like baize/felt
+    val lpRc = 1f / (twoPi * spec.feltCutoffHz * pitchJitter)
+    val lpAlpha = (dt / (lpRc + dt)).coerceIn(0.01f, 0.99f)
+    val boardRc = 1f / (twoPi * (spec.knockHz * 1.65f * pitchJitter))
+    val boardAlpha = (dt / (boardRc + dt)).coerceIn(0.01f, 0.99f)
+
+    var thumpPhase = 0f
+    var knockPhase = 0f
+    var overPhase = 0f
+    var settlePhase = 0f
+    var lp1 = 0f
+    var lp2 = 0f
+    var bodyLp = 0f
+    var prePhase = 0f
+
+    val totalDur = spec.durSec
+    val fadeStart = totalDur - 0.012f
+    val preOffset = if (preKnockGain > 0f) 0.014f else 0f
+
+    playPcm(totalDur, rate = thudSampleRate) { t ->
+      var preSample = 0f
+      if (preKnockGain > 0f && t < preOffset + 0.03f) {
+        // Brief muffled wood-on-wood nudge right as a captured piece is displaced
+        val pt = t
+        val pFreq = (360f * pitchJitter) * exp(-pt * 65f) + (190f * pitchJitter)
+        prePhase += twoPi * pFreq * dt
+        val pEnv = (1f - exp(-pt * 900f)) * exp(-pt * 155f)
+        preSample = sin(prePhase) * pEnv * preKnockGain
+      }
+
+      val it = (t - preOffset).coerceAtLeast(0f)
+      val active = if (t >= preOffset) 1f else 0f
+
+      // Smooth felt-pad compression attack
+      val attack = 1f - exp(-it * spec.attackRate)
+
+      // 1. Hollow wooden board cavity thump (phase-integrated downward pitch drop)
+      val instThumpHz = (spec.thumpEndHz + (spec.thumpStartHz - spec.thumpEndHz) * exp(-it * 78f)) * pitchJitter
+      thumpPhase += twoPi * instThumpHz * dt
+      val thump = sin(thumpPhase) * exp(-it * spec.thumpDecay) * attack
+
+      // 2. Muted hardwood piece knock (primary + subtle inharmonic overtone, fast decay)
+      knockPhase += twoPi * (spec.knockHz * pitchJitter) * dt
+      overPhase += twoPi * (spec.knockOverHz * pitchJitter) * dt
+      val knock = (sin(knockPhase) * 0.62f + sin(overPhase) * 0.16f) * exp(-it * spec.knockDecay) * attack
+      bodyLp += boardAlpha * (knock - bodyLp)
+
+      // 3. Soft felt-pad contact impulse (2-pole low-pass filtered noise — no harsh hiss)
+      val rawNoise = Random.nextFloat() * 2f - 1f
+      lp1 += lpAlpha * (rawNoise - lp1)
+      lp2 += lpAlpha * (lp1 - lp2)
+      val felt = lp2 * 3.1f * exp(-it * spec.feltDecay) * attack
+
+      // 4. Tiny weighted settle as a heavier piece comes fully to rest on its pad
+      var settle = 0f
+      if (spec.settleGain > 0f && it > spec.settleDelaySec) {
+        val st = it - spec.settleDelaySec
+        settlePhase += twoPi * (spec.thumpEndHz * 1.18f * pitchJitter) * dt
+        settle = sin(settlePhase) * (1f - exp(-st * 650f)) * exp(-st * 76f) * spec.settleGain
+      }
+
+      val fadeOut = if (t > fadeStart) ((totalDur - t) / 0.012f).coerceIn(0f, 1f) else 1f
+      val raw = preSample + active * (thump * 0.96f + bodyLp * 0.54f + felt * 0.42f + settle)
+      // Gentle soft-clipping for dense warm wooden punch
+      tanh((raw * spec.gain * gainJitter * 1.32f).toDouble()).toFloat() * 0.88f * fadeOut
     }
   }
 
@@ -42,11 +169,19 @@ class ChessSoundEngine {
     scope.cancel()
   }
 
-  private data class TapSpec(
-    val f1: Float,
-    val f2: Float,
-    val dur: Float,
-    val decay: Float,
+  private data class ThudSpec(
+    val thumpStartHz: Float,
+    val thumpEndHz: Float,
+    val thumpDecay: Float,
+    val knockHz: Float,
+    val knockOverHz: Float,
+    val knockDecay: Float,
+    val feltCutoffHz: Float,
+    val feltDecay: Float,
+    val attackRate: Float,
+    val settleDelaySec: Float,
+    val settleGain: Float,
+    val durSec: Float,
     val gain: Float,
   )
 
@@ -160,11 +295,24 @@ class ChessSoundEngine {
 
   fun playInstantCaptureSnap() {
     if (!enabled) return
-    playPcm(0.11f) { t ->
-      val thud = sin(2f * PI.toFloat() * (220f * exp(-t * 16f) + 75f) * t) * exp(-t * 28f)
-      val snap = (Random.nextFloat() * 2f - 1f) * exp(-t * 95f) * 0.55f
-      (thud * 0.7f + snap) * 0.68f
-    }
+    playFeltWoodThud(
+      ThudSpec(
+        thumpStartHz = 136f,
+        thumpEndHz = 82f,
+        thumpDecay = 31f,
+        knockHz = 262f,
+        knockOverHz = 418f,
+        knockDecay = 72f,
+        feltCutoffHz = 720f,
+        feltDecay = 98f,
+        attackRate = 780f,
+        settleDelaySec = 0.022f,
+        settleGain = 0.12f,
+        durSec = 0.165f,
+        gain = 1.0f,
+      ),
+      preKnockGain = 0.28f,
+    )
   }
 
   fun playVictoryFanfare() {
@@ -195,13 +343,17 @@ class ChessSoundEngine {
     }
   }
 
-  private fun playPcm(durationSec: Float, generator: (Float) -> Float) {
+  private fun playPcm(
+    durationSec: Float,
+    rate: Int = sampleRate,
+    generator: (Float) -> Float,
+  ) {
     scope.launch {
       try {
-        val count = (sampleRate * durationSec).toInt().coerceAtLeast(1)
+        val count = (rate * durationSec).toInt().coerceAtLeast(1)
         val samples = ShortArray(count)
         for (i in 0 until count) {
-          val t = i.toFloat() / sampleRate
+          val t = i.toFloat() / rate
           val v = generator(t).coerceIn(-0.98f, 0.98f)
           samples[i] = (v * Short.MAX_VALUE).toInt().toShort()
         }
@@ -215,7 +367,7 @@ class ChessSoundEngine {
           .setAudioFormat(
             AudioFormat.Builder()
               .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-              .setSampleRate(sampleRate)
+              .setSampleRate(rate)
               .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
               .build()
           )

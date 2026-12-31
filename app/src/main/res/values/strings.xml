@@ -10,7 +10,7 @@
     <string name="cd_board_view">3D wooden chessboard</string>
     <string name="btn_play_ai">Play vs AI</string>
     <string name="btn_pass_play">Pass &amp; Play</string>
-    <string name="btn_new_game">New Game</string>
+    <string name="btn_main_menu">Main Menu</string>
     <string name="btn_play_again">Play Again</string>
     <string name="btn_close">Close</string>
     <string name="btn_start_match">Start Match</string>

@@ -480,7 +480,7 @@ fun TimberBattleScreen(viewModel: ChessViewModel = viewModel()) {
           hideGameOverForReview = true
           viewModel.startReview()
         },
-        onOpenNewMatch = { viewModel.setShowNewMatchSheet(true) },
+        onMainMenu = { viewModel.exitToMenu() },
       )
     }
   }

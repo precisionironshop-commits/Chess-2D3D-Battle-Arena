@@ -1062,7 +1062,7 @@ fun GameOverOverlay(
   canReviewMoves: Boolean = true,
   onPlayAgain: () -> Unit,
   onReviewMoves: () -> Unit,
-  onOpenNewMatch: () -> Unit,
+  onMainMenu: () -> Unit,
 ) {
   val headline = when (status) {
     GameStatus.CHECKMATE, GameStatus.TIMEOUT, GameStatus.RESIGNED ->
@@ -1184,13 +1184,13 @@ fun GameOverOverlay(
         }
         Spacer(Modifier.height(6.dp))
         TextButton(
-          onClick = onOpenNewMatch,
+          onClick = onMainMenu,
           modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .testTag("gameover_new_match_button"),
+            .testTag("gameover_main_menu_button"),
         ) {
-          Text(stringResource(R.string.btn_new_game), color = IvoryText)
+          Text(stringResource(R.string.btn_main_menu), color = IvoryText)
         }
       }
     }
